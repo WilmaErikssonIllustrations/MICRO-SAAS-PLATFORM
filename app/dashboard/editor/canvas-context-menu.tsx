@@ -113,16 +113,27 @@ function SettingsToolbar({ doc }: { doc?: Document }) {
   const bar = useViewportBar();
   const selectedId = usePuck((s) => s.selectedItem?.props.id as string | undefined);
   const active = useActivePart();
-  // With nothing selected there is nothing to set: the page's name is in
-  // the top bar and fonts are picked per text block.
-  if (!bar || !selectedId) return null;
+  if (!bar) return null;
   const part = selectedId && active?.id === selectedId ? active.part : null;
 
+  // The same things as the right-click menu: the block's (or part's)
+  // settings, then Ordna and Ta bort; with nothing selected, the page's.
   return createPortal(
     <div className="ml-1 flex items-center border-l border-zinc-200 pl-1">
       {/* Keyed so an open dropdown closes when the selection changes. */}
       <Toolbar key={`${selectedId}:${part}`} doc={doc}>
-        {(close) => <BlockFieldItems id={selectedId} part={part} close={close} />}
+        {(close) =>
+          selectedId ? (
+            <>
+              <BlockFieldItems id={selectedId} part={part} close={close} />
+              <MenuDivider />
+              <ArrangeItem id={selectedId} close={close} />
+              <DeleteItem id={selectedId} close={close} />
+            </>
+          ) : (
+            <PageActionItems close={close} />
+          )
+        }
       </Toolbar>
     </div>,
     bar,
@@ -216,16 +227,7 @@ function BlockMenu({ id, part, close }: { id: string; part: string | null; close
   usePuck((s) => s.appState.data);
   const puck = getPuck();
   const item = puck.getItemById(id);
-  const selector = puck.getSelectorForId(id);
-  if (!item || !selector) return null;
-
-  const { index, zone } = selector;
-  const component = puck.config.components[item.type];
-  const count = zoneLength(puck, zone);
-  const run = (action: () => void) => {
-    action();
-    close();
-  };
+  if (!item || !puck.getSelectorForId(id)) return null;
 
   // A right-click on a part (e.g. the hero's title) shows only that part.
   if (hasPartFields(puck, item, part)) {
@@ -242,6 +244,35 @@ function BlockMenu({ id, part, close }: { id: string; part: string | null; close
       <MenuHeader>{layerLabel(puck, item)}</MenuHeader>
       <BlockFieldItems id={id} part={null} close={close} />
       <MenuDivider />
+      <ArrangeItem id={id} close={close} />
+      <MenuDivider />
+      <DeleteItem id={id} close={close} />
+    </>
+  );
+}
+
+/**
+ * "Ordna": rename, move, duplicate, copy/paste, add a block below and
+ * group. One row with a submenu in the right-click menu, one button with a
+ * dropdown in the toolbar.
+ */
+function ArrangeItem({ id, close }: { id: string; close: () => void }) {
+  const getPuck = useGetPuck();
+  usePuck((s) => s.appState.data);
+  const puck = getPuck();
+  const item = puck.getItemById(id);
+  const selector = puck.getSelectorForId(id);
+  if (!item || !selector) return null;
+
+  const { index, zone } = selector;
+  const component = puck.config.components[item.type];
+  const count = zoneLength(puck, zone);
+  const run = (action: () => void) => {
+    action();
+    close();
+  };
+
+  return (
       <MenuItem
         label="Ordna"
         icon={<Icon><path d="M4 7h16M4 12h16M4 17h16" /></Icon>}
@@ -301,19 +332,26 @@ function BlockMenu({ id, part, close }: { id: string; part: string | null; close
           </>
         }
       />
-      <MenuDivider />
-      <MenuItem
-        label="Ta bort"
-        danger
-        icon={<Icon><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Icon>}
-        onSelect={() =>
-          run(() => {
-            puck.dispatch({ type: "setUi", ui: { itemSelector: null } });
-            puck.dispatch({ type: "remove", index, zone });
-          })
+  );
+}
+
+function DeleteItem({ id, close }: { id: string; close: () => void }) {
+  const getPuck = useGetPuck();
+  return (
+    <MenuItem
+      label="Ta bort"
+      danger
+      icon={<Icon><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></Icon>}
+      onSelect={() => {
+        const puck = getPuck();
+        const selector = puck.getSelectorForId(id);
+        if (selector) {
+          puck.dispatch({ type: "setUi", ui: { itemSelector: null } });
+          puck.dispatch({ type: "remove", index: selector.index, zone: selector.zone });
         }
-      />
-    </>
+        close();
+      }}
+    />
   );
 }
 
@@ -455,6 +493,16 @@ export function PageFieldItems({ close }: { close: () => void }) {
 }
 
 function PageMenu({ close }: { close: () => void }) {
+  return (
+    <>
+      <MenuHeader>Sida</MenuHeader>
+      <PageActionItems close={close} />
+    </>
+  );
+}
+
+/** The page's settings, adding a block and pasting one at the end. */
+function PageActionItems({ close }: { close: () => void }) {
   const getPuck = useGetPuck();
   const data = usePuck((s) => s.appState.data);
   const end = data.content.length;
@@ -465,9 +513,7 @@ function PageMenu({ close }: { close: () => void }) {
 
   return (
     <>
-      <MenuHeader>Sida</MenuHeader>
       <PageFieldItems close={close} />
-      <MenuDivider />
       <MenuItem
         label="Lägg till block"
         icon={<Icon><path d="M12 5v14M5 12h14" /></Icon>}
@@ -781,22 +827,33 @@ function FieldItem({
               }
             : undefined;
         return (
-          <MenuItem
-            id={name}
-            label={label}
-            icon={<Icon><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></Icon>}
-            hint={text ? "Vald" : "Ingen"}
-            submenu={
-              <ImageActions
-                hasImage={!!text}
-                onEdit={openEditor}
-                onChange={(url) => {
-                  onChange(url);
-                  close();
-                }}
+          <>
+            <MenuItem
+              id={name}
+              label={label}
+              icon={<Icon><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="2" /><path d="m21 16-5-5-9 9" /></Icon>}
+              hint={text ? "Vald" : "Ingen"}
+              submenu={
+                <ImageActions
+                  hasImage={!!text}
+                  onEdit={openEditor}
+                  onChange={(url) => {
+                    onChange(url);
+                    close();
+                  }}
+                />
+              }
+            />
+            {/* The brush: opens the image editor in one click. */}
+            {openEditor && (
+              <MenuItem
+                id={`${name}:edit`}
+                label={editEntry?.[1].label ?? "Redigera bild"}
+                icon={<BrushIcon />}
+                onSelect={openEditor}
               />
-            }
-          />
+            )}
+          </>
         );
       }
       // Image editing is in its image's dropdown (see kind "image").
@@ -942,6 +999,16 @@ function FieldItem({
     default:
       return null;
   }
+}
+
+/** A paint brush, for editing an image. */
+function BrushIcon() {
+  return (
+    <Icon>
+      <path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08" />
+      <path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z" />
+    </Icon>
+  );
 }
 
 /** Toolbar face of a text color: an "A" over a bar in the color. */
