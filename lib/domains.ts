@@ -39,18 +39,23 @@ export function matchHost(host: string): HostMatch {
   if (hostname === root || hostname === `www.${root}`) {
     return { kind: "platform" };
   }
-  // Checked before the *.vercel.app rule below: with ROOT_DOMAIN on
-  // vercel.app, path routing looks sites up as <subdomain>.ROOT_DOMAIN.
+  // Checked before the hosting rule below: with ROOT_DOMAIN on vercel.app
+  // or netlify.app, path routing looks sites up as <subdomain>.ROOT_DOMAIN.
   if (hostname.endsWith(`.${root}`)) {
     const subdomain = hostname.slice(0, -(root.length + 1));
     // Only one level deep: a.b.root is not a valid site address.
     if (!subdomain.includes(".")) return { kind: "subdomain", subdomain };
   }
-  // Vercel preview deployments get their own *.vercel.app hostnames, which
-  // customers can never own, so treat them as the platform too.
-  if (hostname.endsWith(".vercel.app")) return { kind: "platform" };
+  // Preview deployments get their own hostnames (e.g.
+  // deploy-preview-3--app.netlify.app), which customers can never own, so
+  // treat them as the platform too.
+  if (isHostingPreview(hostname)) return { kind: "platform" };
   return { kind: "custom", domain: hostname };
 }
+
+/** Free addresses of hosting providers (Vercel, Netlify), never a customer's. */
+const HOSTING_SUFFIXES = [".vercel.app", ".netlify.app"];
+const isHostingPreview = (hostname: string) => HOSTING_SUFFIXES.some((suffix) => hostname.endsWith(suffix));
 
 /** Cache tag for everything rendered for a given site hostname. */
 export const hostTag = (hostname: string) => `host-${hostname}`;
@@ -135,7 +140,7 @@ export function validateCustomDomain(domain: string): string | null {
     return "Använd adressfältet ovan för plattformens egna adresser.";
   }
   // Treated as the platform (preview deployments), so never served as a site.
-  if (domain.endsWith(".vercel.app")) return "Den domänen kan inte användas. Ange din egen domän.";
+  if (isHostingPreview(domain)) return "Den domänen kan inte användas. Ange din egen domän.";
   return null;
 }
 

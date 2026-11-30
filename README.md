@@ -62,6 +62,25 @@ Sites are then served on `https://your-project.vercel.app/s/<subdomain>`.
 Switch back to `SITE_ROUTING="subdomain"` once you have a domain. Users
 keep the same addresses, only the URL format changes.
 
+### Netlify
+
+Netlify detects Next.js and deploys it with its adapter; no config file
+is needed. In **Add new project → Import an existing project**, pick the
+repository and keep the build command (`npm run build`). Under
+**Project configuration → Environment variables** set `DATABASE_URL`,
+`BETTER_AUTH_SECRET`, the S3 variables, and:
+
+```
+ROOT_DOMAIN="your-project.netlify.app"
+BETTER_AUTH_URL="https://your-project.netlify.app"
+SITE_ROUTING="path"
+```
+
+Deploy previews (`deploy-preview-1--your-project.netlify.app`) are
+treated as the platform. Wildcard subdomains on Netlify need your own
+domain on Netlify DNS (and a paid plan), and every customer domain must
+be added to the Netlify project as a domain alias.
+
 ## Custom domains
 
 The customer creates a DNS record that points at the platform:
