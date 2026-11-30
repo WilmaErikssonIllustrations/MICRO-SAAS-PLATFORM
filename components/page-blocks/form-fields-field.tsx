@@ -5,7 +5,7 @@ import {
   DEFAULT_FORM_FIELDS,
   FORM_FIELD_TYPES,
   type FormField,
-  isFormFieldType,
+  type FormFieldType,
   MAX_FORM_FIELDS,
   newFormFieldId,
 } from "@/lib/page/form";
@@ -35,40 +35,53 @@ export function FormFieldsControls({
     <div className="grid gap-2 p-1 text-sm">
       {fields.map((field, index) => (
         <div key={field.id} className="grid gap-1.5 rounded-lg border border-zinc-200 p-2">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <LabelInput value={field.label} onSave={(label) => label && update(index, { label })} />
-            <SmallButton label="Ta bort fältet" danger onClick={() => onChange(fields.filter((_, i) => i !== index))}>
-              <path d="M6 6l12 12M18 6 6 18" />
-            </SmallButton>
-          </div>
-          <div className="flex items-center gap-1">
-            <select
-              aria-label="Typ av fält"
-              value={field.type}
-              onChange={(event) => isFormFieldType(event.target.value) && update(index, { type: event.target.value })}
-              className="h-8 min-w-0 flex-1 rounded-md border border-zinc-200 bg-(--editor-surface,#fff) px-1.5 text-xs"
-            >
-              {Object.entries(FORM_FIELD_TYPES).map(([type, label]) => (
-                <option key={type} value={type}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <label className="flex shrink-0 items-center gap-1 px-1 text-xs" title="Måste fyllas i">
-              <input
-                type="checkbox"
-                checked={field.required}
-                onChange={(event) => update(index, { required: event.target.checked })}
-                className="accent-violet-600"
-              />
-              Krävs
-            </label>
             <SmallButton label="Flytta upp" disabled={index === 0} onClick={() => move(index, index - 1)}>
               <path d="M12 19V5M6 11l6-6 6 6" />
             </SmallButton>
             <SmallButton label="Flytta ner" disabled={index === fields.length - 1} onClick={() => move(index, index + 1)}>
               <path d="M12 5v14M6 13l6 6 6-6" />
             </SmallButton>
+            <SmallButton label="Ta bort fältet" danger onClick={() => onChange(fields.filter((_, i) => i !== index))}>
+              <path d="M6 6l12 12M18 6 6 18" />
+            </SmallButton>
+          </div>
+          <div className="flex items-center gap-0.5">
+            {/* The field's type as icons; the name is the tooltip. */}
+            <div role="radiogroup" aria-label="Typ av fält" className="flex flex-1 gap-0.5">
+              {(Object.keys(FORM_FIELD_TYPES) as FormFieldType[]).map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  role="radio"
+                  aria-checked={field.type === type}
+                  aria-label={FORM_FIELD_TYPES[type]}
+                  title={FORM_FIELD_TYPES[type]}
+                  onClick={() => update(index, { type })}
+                  className={`flex size-7 items-center justify-center rounded-md ${
+                    field.type === type ? "bg-violet-100 text-violet-900" : "text-zinc-600 hover:bg-zinc-100"
+                  }`}
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    {TYPE_ICONS[type]}
+                  </svg>
+                </button>
+              ))}
+            </div>
+            {/* Required: an asterisk, as on the form itself. */}
+            <button
+              type="button"
+              aria-pressed={field.required}
+              aria-label="Måste fyllas i"
+              title={field.required ? "Måste fyllas i (klicka för valfritt)" : "Valfritt (klicka för att kräva svar)"}
+              onClick={() => update(index, { required: !field.required })}
+              className={`flex size-7 shrink-0 items-center justify-center rounded-md text-lg leading-none font-bold ${
+                field.required ? "bg-red-50 text-red-600" : "text-zinc-400 hover:bg-zinc-100"
+              }`}
+            >
+              *
+            </button>
           </div>
         </div>
       ))}
@@ -85,6 +98,29 @@ export function FormFieldsControls({
     </div>
   );
 }
+
+const TYPE_ICONS: Record<FormFieldType, ReactNode> = {
+  // A short line of text.
+  text: <path d="M4 7V5h16v2M12 5v14M9 19h6" />,
+  // An envelope.
+  email: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3 7 9 6 9-6" />
+    </>
+  ),
+  // A phone.
+  tel: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />,
+  // Several lines.
+  textarea: <path d="M4 6h16M4 10h16M4 14h16M4 18h10" />,
+  // A ticked box.
+  checkbox: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="m8 12 3 3 5-6" />
+    </>
+  ),
+};
 
 /** A field's name; saved on Enter or when leaving the box (not per key, to keep undo tidy). */
 function LabelInput({ value, onSave }: { value: string; onSave: (label: string) => void }) {
