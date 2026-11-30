@@ -41,6 +41,9 @@ function readConfig() {
       region: AWS_REGION,
       endpoint,
       forcePathStyle: Boolean(endpoint),
+      // Otherwise the SDK signs a CRC32 checksum of an empty body into the
+      // presigned URL, and S3 rejects the browser's real upload as a mismatch.
+      requestChecksumCalculation: "WHEN_REQUIRED",
       credentials: { accessKeyId: AWS_ACCESS_KEY_ID, secretAccessKey: AWS_SECRET_ACCESS_KEY },
     }),
   };

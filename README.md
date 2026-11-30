@@ -140,13 +140,21 @@ the bucket using presigned URLs, so the bucket needs:
    ```json
    [
      {
-       "AllowedOrigins": ["https://your-app-domain.com"],
+       "AllowedOrigins": [
+         "https://your-project.netlify.app",
+         "https://*--your-project.netlify.app",
+         "http://localhost:3000"
+       ],
        "AllowedMethods": ["PUT"],
        "AllowedHeaders": ["Content-Type"],
        "MaxAgeSeconds": 3000
      }
    ]
    ```
+
+   Every address the editor is opened on must be listed (the second line
+   covers Netlify deploy previews). If you rename the Netlify project or add
+   a domain, add it here too, or uploads fail with a CORS error.
 
 2. **Public read** for uploaded images (or put CloudFront in front of the
    bucket and set `S3_PUBLIC_URL`):
