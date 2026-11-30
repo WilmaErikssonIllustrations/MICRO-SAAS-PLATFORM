@@ -3,6 +3,7 @@ import { getContrastText } from "@/lib/color";
 import { type Box, boxRowStyle, boxStyle, cssHeight, type HeightUnit, isDefaultBox } from "@/lib/page/box";
 import { type CustomFont, fontCss, fontFamily } from "@/lib/page/fonts";
 import { DEVICE_IMAGE_CSS, type ImageEdit, imageEditStyle, imageFrameStyle } from "@/lib/page/image-edit";
+import { SPACING_CSS } from "@/lib/page/spacing";
 import { type TextEffect, textEffectCss } from "@/lib/page/text-effect";
 import { type TextStyle, textStyleCss } from "@/lib/page/text-style";
 import { type Typography, typographyVars } from "@/lib/page/typography";
@@ -96,6 +97,8 @@ export function SiteRoot({
     // Links to a block (#<id>) scroll there smoothly, with some room above.
     "html:has(.site-root){scroll-behavior:smooth}",
     ".site-root [data-anchor]{scroll-margin-top:1rem}",
+    // Left/right space (Avstånd) on blocks, see lib/page/spacing.ts.
+    SPACING_CSS,
   ].join("\n");
 
   return (
@@ -380,6 +383,8 @@ export function Hero({
             ? ({ "--stack-bg": stackColor, "--stack-fg": getContrastText(stackColor) } as CSSProperties)
             : undefined
         }
+        // The hero's left/right space (Avstånd) moves this in.
+        data-indent
         className={`mx-auto flex w-full max-w-5xl flex-col justify-center px-6 ${heroPhoneLayout[phone].content} ${
           heroDesktopLayout[desktop].content
         } ${contentHeight} ${alignClass[align]} ${
@@ -732,7 +737,8 @@ function HoverControls({ children }: { children: ReactNode }) {
 /** A container for other blocks; its background (BlockBackground) covers them all. */
 export function Section({ children }: { children: ReactNode }) {
   return (
-    <div data-resize-box>
+    // data-indent: the Grupp's left/right space (Avstånd) moves its content in.
+    <div data-resize-box data-indent>
       {children}
     </div>
   );

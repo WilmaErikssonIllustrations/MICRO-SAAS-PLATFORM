@@ -34,8 +34,10 @@ import type { CustomFont } from "@/lib/page/fonts";
 import { DEFAULT_IMAGE_EDIT, type ImageEdit } from "@/lib/page/image-edit";
 import { type PageLinkMetadata, resolveHref } from "@/lib/page/links";
 import { TEXT_EFFECTS, type TextEffect } from "@/lib/page/text-effect";
+import { DEFAULT_SPACING, type Spacing, spacingStyle } from "@/lib/page/spacing";
 import { DEFAULT_TEXT_STYLE, type TextStyle } from "@/lib/page/text-style";
 import { DEFAULT_TYPOGRAPHY, type Typography } from "@/lib/page/typography";
+import { SpacingField } from "@/components/page-blocks/spacing-field";
 import { TextStyleField } from "@/components/page-blocks/text-style-field";
 import { TypographyField } from "@/components/page-blocks/typography-field";
 
@@ -44,8 +46,11 @@ import { TypographyField } from "@/components/page-blocks/typography-field";
 // fields whose Puck type alone isn't enough (links, colors, images,
 // image edits, fonts).
 
-/** Every block can be given its own name in the Lager panel. */
-type Named<Props> = Props & { layerName: string };
+/**
+ * Every block can be given its own name in the Lager panel, and space
+ * around it (Avstånd, added to every block below).
+ */
+type Named<Props> = Props & { layerName: string; spacing?: Spacing };
 /** Blocks other than Hero (which has its own) can have a background. */
 type Block<Props> = Named<Props> & BackgroundProps;
 
@@ -728,15 +733,32 @@ export const pageConfig: PageConfig = {
   },
 };
 
+/** Space around a block (Avstånd), see lib/page/spacing.ts. */
+const spacingField = {
+  type: "custom",
+  label: "Avstånd",
+  metadata: { kind: "spacing" },
+  render: ({ value, onChange }) => <SpacingField label="Avstånd" value={value} onChange={onChange} />,
+} satisfies CustomField<Spacing>;
+
+type AnyComponent = {
+  fields?: Record<string, unknown>;
+  defaultProps?: Record<string, unknown>;
+  render: (props: { id: string; spacing?: Partial<Spacing> }) => ReactNode;
+};
+
 /**
- * Every block is rendered in an anchor with the block's id, so a link to
- * "#<id>" (e.g. a button's "Del av sidan") scrolls to it. See
- * [data-anchor] in SiteRoot for the smooth scrolling.
+ * Every block gets the Avstånd setting, and is rendered in an anchor with
+ * the block's id, so a link to "#<id>" (e.g. a button's "Del av sidan")
+ * scrolls to it (see [data-anchor] in SiteRoot). The anchor also holds the
+ * block's space, outside its background.
  */
-for (const component of Object.values(pageConfig.components) as { render: (props: { id: string }) => ReactNode }[]) {
+for (const component of Object.values(pageConfig.components) as AnyComponent[]) {
+  component.fields = { ...component.fields, spacing: spacingField };
+  component.defaultProps = { ...component.defaultProps, spacing: DEFAULT_SPACING };
   const render = component.render;
   component.render = (props) => (
-    <div id={props.id} data-anchor>
+    <div id={props.id} data-anchor style={spacingStyle(props.spacing)}>
       {render(props)}
     </div>
   );

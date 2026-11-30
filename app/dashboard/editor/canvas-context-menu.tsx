@@ -5,6 +5,8 @@ import { type ChangeEvent, Fragment, type ReactNode, useEffect, useRef, useState
 import { createPortal } from "react-dom";
 import { useImageEditor } from "@/components/page-blocks/image-editor-context";
 import { BoxControls, boxSummary } from "@/components/page-blocks/box-field";
+import { SpacingControls } from "@/components/page-blocks/spacing-field";
+import { type Spacing, spacingSummary } from "@/lib/page/spacing";
 import { setColumnColor } from "@/components/page-blocks/column-colors-field";
 import { columnWidthsSummary } from "@/components/page-blocks/column-widths-field";
 import {
@@ -824,6 +826,19 @@ function FieldItem({
             icon={<Icon><rect x="4" y="5" width="16" height="14" rx="3" /></Icon>}
             hint={boxSummary(box)}
             submenu={<BoxControls value={box} onChange={onChange} />}
+          />
+        );
+      }
+      if (kind === "spacing") {
+        const spacing = value as Partial<Spacing> | undefined;
+        return (
+          <MenuItem
+            id={name}
+            label={label}
+            // Arrows pushing apart from a block, up and down.
+            icon={<Icon><rect x="5" y="9" width="14" height="6" rx="1.5" /><path d="M12 2v4M10 4l2-2 2 2M12 22v-4M10 20l2 2 2-2" /></Icon>}
+            hint={spacingSummary(spacing)}
+            submenu={<SpacingControls value={spacing} onChange={onChange} />}
           />
         );
       }

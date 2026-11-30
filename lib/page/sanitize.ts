@@ -5,6 +5,7 @@ import { type PageData, pageConfig } from "@/lib/page/config";
 import { type CustomFont, isFontValue, isValidFontName } from "@/lib/page/fonts";
 import { sanitizeBox } from "@/lib/page/box";
 import { sanitizeImageEdit } from "@/lib/page/image-edit";
+import { sanitizeSpacing } from "@/lib/page/spacing";
 import { isPageLink } from "@/lib/page/links";
 import { sanitizeTextStyle } from "@/lib/page/text-style";
 import { sanitizeTypography } from "@/lib/page/typography";
@@ -104,6 +105,7 @@ function sanitizeValue(field: Field, value: unknown, fallback: unknown, budget: 
       if (kind === "imageEdit") return sanitizeImageEdit(value);
       if (kind === "typography") return sanitizeTypography(value);
       if (kind === "box") return sanitizeBox(value);
+      if (kind === "spacing") return sanitizeSpacing(value);
       if (kind === "colorList") return sanitizeColorList(value);
       if (kind === "columnWidths") return sanitizeColumnWidths(value);
       if (kind === "font") return isFontValue(value) ? value : "";

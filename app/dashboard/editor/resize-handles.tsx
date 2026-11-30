@@ -7,6 +7,7 @@ import { columnFractions, type ColumnsRatio } from "@/components/page-blocks/blo
 import { resolveBasePx, type TypographyMetadata } from "@/components/page-blocks/typography-field";
 import { updateBlockProps } from "@/components/page-blocks/update-block";
 import { withBoxDefaults } from "@/lib/page/box";
+import { clampSpacing, type Spacing, withSpacingDefaults } from "@/lib/page/spacing";
 import type { PageConfig } from "@/lib/page/config";
 import { TYPOGRAPHY_RANGES, withTypographyDefaults } from "@/lib/page/typography";
 import { useActivePart } from "./active-part";
@@ -25,6 +26,9 @@ const usePuck = createUsePuck<PageConfig>();
 // Blocks with a background box (BlockBackground, `data-box`) also get
 // filled handles for the box's width and height, and an element marked
 // `data-resize-height="<prop>"` (Hero) gets one for its height in pixels.
+// Every block also gets two ↕ pills for its space above and below
+// (Avstånd, lib/page/spacing.ts): drag them down for more space, up for
+// less. The space itself is shown striped while the block is selected.
 
 type Mode = "width" | "height" | "text" | "columns" | "box";
 
@@ -47,6 +51,8 @@ type Box = Rect & {
   id: string;
   frame: Rect | null;
   section: (Rect & { prop: string; unitProp: string }) | null;
+  /** The block's anchor, which holds its space above and below. */
+  anchor: Rect | null;
   dividers: number[];
   /** The preview's screen height, for sizes in % of it. */
   screenHeight: number;
@@ -58,7 +64,8 @@ type Handle =
   | { kind: "corner"; prop: string }
   | { kind: "boxWidth"; side: "left" | "right" }
   | { kind: "sectionHeight"; prop: string; unitProp: string }
-  | { kind: "divider"; index: number };
+  | { kind: "divider"; index: number }
+  | { kind: "spaceTop" | "spaceBottom" };
 
 const MIN_COLUMN_PERCENT = 10;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
@@ -214,6 +221,16 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
               )}
             />
           )}
+          {box.anchor && (
+            <SpacingGrips
+              anchor={box.anchor}
+              spacing={withSpacingDefaults((selected?.props as { spacing?: Partial<Spacing> } | undefined)?.spacing)}
+              // Keep clear of the handles at the bottom middle (height, box height).
+              shiftBottom={mode === "height" || !!box.frame || !!box.section}
+              dragging={!!readout}
+              handleProps={handleProps}
+            />
+          )}
           {readout && (
             <span
               className="pointer-events-none absolute -translate-x-1/2 rounded-md bg-zinc-950 px-2 py-1 text-xs font-semibold whitespace-nowrap text-white shadow"
@@ -261,6 +278,74 @@ function BoxGrips({
         {...handleProps({ kind: "boxHeight" }, "Dra för att ändra rutans höjd")}
       />
     </>
+  );
+}
+
+/** The striped space above and below the block, and a ↕ pill on each edge. */
+function SpacingGrips({
+  anchor,
+  spacing,
+  shiftBottom,
+  dragging,
+  handleProps,
+}: {
+  anchor: Rect;
+  spacing: Spacing;
+  shiftBottom: boolean;
+  dragging: boolean;
+  handleProps: (handle: Handle, title: string) => Omit<GripProps, "x" | "y" | "shape" | "filled">;
+}) {
+  const center = anchor.left + anchor.width / 2;
+  const stripes = "repeating-linear-gradient(45deg, rgb(139 92 246 / 0.28) 0 6px, rgb(139 92 246 / 0.1) 6px 12px)";
+  const zones = [
+    { key: "top", top: anchor.top, height: spacing.top },
+    { key: "bottom", top: anchor.top + anchor.height - spacing.bottom, height: spacing.bottom },
+  ];
+  return (
+    <>
+      {zones.map(
+        (zone) =>
+          zone.height > 0 && (
+            <div
+              key={zone.key}
+              aria-hidden
+              className="pointer-events-none absolute flex items-center justify-center"
+              style={{ left: anchor.left, top: zone.top, width: anchor.width, height: zone.height, background: stripes }}
+            >
+              {zone.height >= 18 && !dragging && (
+                <span className="rounded bg-violet-600 px-1.5 text-[11px] leading-4 font-semibold text-white">
+                  {zone.height} px
+                </span>
+              )}
+            </div>
+          ),
+      )}
+      <SpacingPill
+        x={center}
+        y={anchor.top + spacing.top}
+        {...handleProps({ kind: "spaceTop" }, "Dra för att ändra avståndet ovanför")}
+      />
+      <SpacingPill
+        x={shiftBottom ? center + 64 : center}
+        y={anchor.top + anchor.height - spacing.bottom}
+        {...handleProps({ kind: "spaceBottom" }, "Dra för att ändra avståndet under")}
+      />
+    </>
+  );
+}
+
+function SpacingPill({ x, y, ...rest }: Omit<GripProps, "shape" | "filled">) {
+  return (
+    <span
+      aria-label={rest.title}
+      {...rest}
+      style={{ left: x, top: y, touchAction: "none" }}
+      className="absolute flex h-5 w-7 -translate-x-1/2 -translate-y-1/2 cursor-ns-resize items-center justify-center rounded-full border-2 border-violet-600 bg-(--editor-surface) text-violet-700 shadow-md transition-transform hover:scale-125"
+    >
+      <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" />
+      </svg>
+    </span>
   );
 }
 
@@ -328,6 +413,19 @@ function measure(doc: Document, id: string, mode: Mode, part: string | null): Bo
         unitProp: heightElement.dataset.resizeUnit ?? "",
       }
     : null;
+  // The block's own anchor: the first one in it (blocks inside a Grupp or
+  // Kolumner have their own, further in).
+  const anchorElement = wrapper?.querySelector<HTMLElement>("[data-anchor]");
+  const anchorRect = anchorElement?.getBoundingClientRect();
+  const anchor = anchorRect
+    ? {
+        left: anchorRect.left + win.scrollX,
+        top: anchorRect.top + win.scrollY,
+        width: anchorRect.width,
+        height: anchorRect.height,
+        room: anchorRect.width,
+      }
+    : null;
   const dividers: number[] = [];
   if (mode === "columns") {
     const columns = Array.from(target.children).map((child) => child.getBoundingClientRect());
@@ -347,6 +445,7 @@ function measure(doc: Document, id: string, mode: Mode, part: string | null): Bo
     room: contentWidth(target.parentElement) ?? rect.width,
     frame,
     section,
+    anchor,
     dividers,
     screenHeight: win.innerHeight,
   };
@@ -371,6 +470,7 @@ function sameBox(a: Box | null, b: Box | null) {
     a.room === b.room &&
     JSON.stringify(a.frame) === JSON.stringify(b.frame) &&
     JSON.stringify(a.section) === JSON.stringify(b.section) &&
+    JSON.stringify(a.anchor) === JSON.stringify(b.anchor) &&
     a.dividers.join() === b.dividers.join()
   );
 }
@@ -433,6 +533,17 @@ function dragResult(
         return { patch: { bgBox: { ...box, height: share } }, readout: `${share} % av skärmhöjden` };
       }
       return { patch: { bgBox: { ...box, height: Math.round(height) } }, readout: `${Math.round(height)} px` };
+    }
+    case "spaceTop":
+    case "spaceBottom": {
+      // Down is more space: the block's edge follows the pointer.
+      const spacing = withSpacingDefaults(props.spacing as Partial<Spacing> | undefined);
+      const side = handle.kind === "spaceTop" ? "top" : "bottom";
+      const amount = clampSpacing(spacing[side] + dy);
+      return {
+        patch: { spacing: { ...spacing, [side]: amount } },
+        readout: `${side === "top" ? "Ovanför" : "Under"}: ${amount} px`,
+      };
     }
     case "bottom": {
       const height = Math.round(clamp(start.height + dy, 4, 800));
