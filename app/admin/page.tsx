@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { impersonateUser } from "@/actions/admin";
 import { signOut } from "@/actions/auth";
 import { AuroraBackdrop, BrandLink } from "@/components/aurora-backdrop";
+import { ICONS, IconButton } from "@/app/dashboard/_components/icon-button";
 import { requireAdmin } from "@/lib/admin";
 import { platformSiteUrl } from "@/lib/domains";
 import { prisma } from "@/lib/prisma";
@@ -29,12 +30,7 @@ export default function AdminPage(props: PageProps<"/admin">) {
               Min hemsida
             </a>
             <form action={signOut}>
-              <button
-                type="submit"
-                className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 font-medium text-zinc-200 hover:bg-white/10"
-              >
-                Logga ut
-              </button>
+              <IconButton type="submit" label="Logga ut" icon={ICONS.signOut} />
             </form>
           </div>
         </div>

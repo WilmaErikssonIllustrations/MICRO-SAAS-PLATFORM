@@ -12,6 +12,7 @@ import {
 } from "@/lib/domains";
 import { getOrCreateUserWebsite, listPages } from "@/lib/websites";
 import { AuroraBackdrop, BrandLink } from "@/components/aurora-backdrop";
+import { ICONS, IconButton } from "./_components/icon-button";
 import { FormAnswers } from "./_components/form-answers";
 import { PublishedLink } from "./_components/published-link";
 import { prisma } from "@/lib/prisma";
@@ -63,12 +64,7 @@ async function AccountMenu() {
       )}
       <span className="hidden text-zinc-400 sm:inline">{user.email}</span>
       <form action={signOut}>
-        <button
-          type="submit"
-          className="rounded-md border border-white/15 bg-white/5 px-3 py-1.5 font-medium text-zinc-200 hover:bg-white/10"
-        >
-          Logga ut
-        </button>
+        <IconButton type="submit" label="Logga ut" icon={ICONS.signOut} />
       </form>
     </div>
   );

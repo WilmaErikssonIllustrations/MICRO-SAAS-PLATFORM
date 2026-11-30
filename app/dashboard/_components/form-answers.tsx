@@ -1,4 +1,5 @@
 import { deleteSubmission } from "@/actions/forms";
+import { ICONS, IconButton } from "./icon-button";
 import type { FormAnswer } from "@/lib/page/form";
 
 export type Submission = {
@@ -41,9 +42,7 @@ export function FormAnswers({ submissions }: { submissions: Submission[] }) {
                   {dateFormat.format(submission.createdAt)}
                 </time>
                 <form action={deleteSubmission.bind(null, submission.id)}>
-                  <button type="submit" className="rounded-md px-2 py-1 text-xs font-medium text-red-300 hover:bg-red-500/10">
-                    Ta bort
-                  </button>
+                  <IconButton type="submit" label="Ta bort svaret" icon={ICONS.trash} tone="danger" />
                 </form>
               </div>
             </div>

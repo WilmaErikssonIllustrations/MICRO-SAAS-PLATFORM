@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ICONS, IconButton } from "./icon-button";
 
 export function PublishedLink({ urls }: { urls: string[] }) {
   return (
@@ -32,13 +33,12 @@ function LinkRow({ url }: { url: string }) {
       >
         {url}
       </a>
-      <button
-        type="button"
+      <IconButton
+        label={copied ? "Kopierad!" : "Kopiera länk"}
+        icon={copied ? ICONS.check : ICONS.copy}
+        tone={copied ? "done" : "default"}
         onClick={copyLink}
-        className="rounded-md border border-white/15 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-white/10"
-      >
-        {copied ? "Kopierad!" : "Kopiera länk"}
-      </button>
+      />
     </div>
   );
 }
