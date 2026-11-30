@@ -462,7 +462,7 @@ export function BlockFieldItems({ id, part, close }: { id: string; part: string 
           key={group}
           id={`group:${group}`}
           label={GROUP_LABELS[group] ?? group}
-          face="label"
+
           icon={<Icon><rect x="4" y="5" width="16" height="14" rx="3" /><path d="M4 15l4-4 4 4 3-3 5 5" /></Icon>}
           submenu={entries.map(fieldItem)}
         />
@@ -618,7 +618,7 @@ function ContainerItems({ zone, close }: { zone: string; close: () => void }) {
   return (
     <MenuItem
       label={parent.type === "Section" ? "Grupp" : "Kolumner"}
-      face="label"
+
       icon={<Icon><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M7 9h10M7 13h6" /></Icon>}
       submenu={items}
     />
@@ -731,6 +731,44 @@ function FieldItem({
     case "select":
     case "radio": {
       const current = field.options.find((option) => option.value === value);
+      // Alignment: a row of the usual alignment icons instead of words.
+      if (isAlignField(name)) {
+        return (
+          <MenuItem
+            id={name}
+            label={label}
+            icon={selectIcon(name, value)}
+            hint={current?.label}
+            submenu={
+              <div role="radiogroup" aria-label={label} className="flex gap-1 p-1">
+                {field.options.map((option) => (
+                  <button
+                    key={String(option.value)}
+                    type="button"
+                    role="radio"
+                    aria-checked={option.value === value}
+                    aria-label={option.label}
+                    title={option.label === "Auto" ? "Auto (som blocket)" : option.label}
+                    onClick={() => {
+                      onChange(option.value);
+                      close();
+                    }}
+                    className={`flex h-9 flex-1 items-center justify-center rounded-lg ${
+                      option.value === value ? "bg-violet-100 text-violet-900" : "text-zinc-700 hover:bg-zinc-100"
+                    }`}
+                  >
+                    {option.value === "" ? (
+                      <Icon className="size-4.5"><path d="M4 6h16M4 12h16M4 18h16" strokeDasharray="2 3" /></Icon>
+                    ) : (
+                      <span className="[&>svg]:size-4.5">{selectIcon(name, option.value)}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            }
+          />
+        );
+      }
       return (
         <MenuItem
           id={name}
@@ -1120,8 +1158,10 @@ function numberIcon(name: string): ReactNode {
  * An icon for a choice field, by its prop name, so toolbar buttons (which
  * have no text) can be told apart. Alignment shows the current value.
  */
+const isAlignField = (name: string) => name === "align" || name.endsWith("Align");
+
 function selectIcon(name: string, value: unknown): ReactNode {
-  if (name === "align" || name.endsWith("Align")) {
+  if (isAlignField(name)) {
     if (value === "center") return <Icon><path d="M4 6h16M7 12h10M5 18h14" /></Icon>;
     if (value === "right") return <Icon><path d="M4 6h16M10 12h10M6 18h14" /></Icon>;
     return <Icon><path d="M4 6h16M4 12h10M4 18h14" /></Icon>;
