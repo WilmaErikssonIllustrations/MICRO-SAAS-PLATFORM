@@ -70,6 +70,12 @@ body:has([data-editor-ui]) {
   --color-violet-800: #c4b5fd;
   --color-violet-900: #ddd6fe;
 
+  /* Layer lists in the link picker (canvas-context-menu.tsx): deep blue. */
+  --color-sky-50: #102a3a;
+  --color-sky-100: #163a50;
+  --color-sky-600: #7dd3fc;
+  --color-sky-800: #bae6fd;
+
   --color-red-50: #3a1a1f;
   --color-red-600: #f87171;
   --color-red-700: #ef4444;

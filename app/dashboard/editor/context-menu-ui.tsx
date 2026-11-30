@@ -360,6 +360,7 @@ export function OptionRow({
   onSelect,
   preview,
   labelStyle,
+  tone,
 }: {
   label: string;
   selected: boolean;
@@ -367,6 +368,8 @@ export function OptionRow({
   preview?: ReactNode;
   /** E.g. a font, to show each font in itself. */
   labelStyle?: CSSProperties;
+  /** "layer": a row on a tinted layer list (see LinkPicker). */
+  tone?: "layer";
 }) {
   return (
     <button
@@ -374,9 +377,9 @@ export function OptionRow({
       role="menuitemradio"
       aria-checked={selected}
       onClick={onSelect}
-      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left hover:bg-violet-50 ${
-        selected ? "font-semibold text-violet-800" : ""
-      }`}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left ${
+        tone === "layer" ? "hover:bg-sky-100" : "hover:bg-violet-50"
+      } ${selected ? "font-semibold text-violet-800" : ""} ${tone === "layer" && selected ? "bg-sky-100" : ""}`}
     >
       <span className="flex size-4 shrink-0 items-center justify-center">
         {selected && (

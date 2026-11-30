@@ -1148,66 +1148,89 @@ function LinkPicker({ value, ownId, onSave }: { value: string; ownId?: string; o
   usePuck((s) => s.appState.data);
   const { pageId, pages } = usePages();
   const linked = parsePageLink(value);
-  // Each page's blocks open under it; the linked page starts open.
-  const [openPage, setOpenPage] = useState<string | null>(linked?.pageId ?? null);
-  const blocks = allBlocks(getPuck()).filter((b) => b.id !== ownId);
-  const onSite = (value.startsWith("#") && value.length > 1) || linked !== null;
-  const otherPages = pages.filter((page) => page.id !== pageId);
+  const toOwnBlock = value.startsWith("#") && value.length > 1;
+  // Each page's layers open under it with the layer icon; the linked page
+  // (or this page, for a link to one of its blocks) starts open.
+  const [openPage, setOpenPage] = useState<string | null>(linked?.pageId ?? (toOwnBlock ? pageId : null));
+  const ownBlocks = allBlocks(getPuck()).filter((b) => b.id !== ownId);
+  const onSite = toOwnBlock || linked !== null;
+  // This page first, then the others in the site's order.
+  const listed = [...pages].sort((a, b) => Number(b.id === pageId) - Number(a.id === pageId));
   return (
     <>
       <TextInput value={onSite ? "" : value} placeholder="https://... eller mailto:..." onSave={onSave} />
-      {otherPages.length > 0 && (
-        <>
-          <MenuDivider />
-          <MenuHeader>Sidor</MenuHeader>
-          {otherPages.map((page) => {
-            const open = openPage === page.id;
-            return (
-              <div key={page.id}>
-                <div className="relative">
-                  <OptionRow
-                    label={page.title}
-                    selected={value === pageLink(page.id)}
-                    onSelect={() => onSave(pageLink(page.id))}
-                  />
-                  {page.blocks.length > 0 && (
-                    <button
-                      type="button"
-                      title={open ? "Dölj delar av sidan" : "Länka till en del av sidan"}
-                      aria-label={open ? "Dölj delar av sidan" : "Länka till en del av sidan"}
-                      aria-expanded={open}
-                      onClick={() => setOpenPage(open ? null : page.id)}
-                      className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
-                    >
-                      <Icon className={`size-3.5 transition-transform ${open ? "rotate-90" : ""}`}>
-                        <path d="m9 6 6 6-6 6" />
-                      </Icon>
-                    </button>
-                  )}
-                </div>
-                {open &&
-                  page.blocks.map((b) => (
-                    <span key={b.id} className="block" style={{ paddingLeft: (b.depth + 1) * 12 }}>
-                      <OptionRow
-                        label={b.label}
-                        selected={value === pageLink(page.id, b.id)}
-                        onSelect={() => onSave(pageLink(page.id, b.id))}
-                      />
-                    </span>
-                  ))}
-              </div>
-            );
-          })}
-        </>
-      )}
       <MenuDivider />
-      <MenuHeader>Del av den här sidan</MenuHeader>
-      {blocks.map((b) => (
-        <span key={b.id} className="block" style={{ paddingLeft: b.depth * 12 }}>
-          <OptionRow label={b.label} selected={value === `#${b.id}`} onSelect={() => onSave(`#${b.id}`)} />
-        </span>
-      ))}
+      <MenuHeader>Sidor</MenuHeader>
+      {listed.map((page) => {
+        const isCurrent = page.id === pageId;
+        const open = openPage === page.id;
+        // This page's blocks as they are now (links "#<id>"); other pages' as last saved.
+        const layers = isCurrent
+          ? ownBlocks.map((b) => ({ ...b, href: `#${b.id}` }))
+          : page.blocks.map((b) => ({ ...b, href: pageLink(page.id, b.id) }));
+        return (
+          <div key={page.id}>
+            <div className="relative">
+              <OptionRow
+                label={isCurrent ? `${page.title} (den här sidan)` : page.title}
+                selected={value === pageLink(page.id)}
+                preview={<PageIcon />}
+                onSelect={() => onSave(pageLink(page.id))}
+              />
+              {layers.length > 0 && (
+                <button
+                  type="button"
+                  title={open ? "Dölj sidans lager" : "Visa sidans lager, för att länka till ett av dem"}
+                  aria-label={open ? "Dölj sidans lager" : "Visa sidans lager"}
+                  aria-expanded={open}
+                  onClick={() => setOpenPage(open ? null : page.id)}
+                  className={`absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-md ${
+                    open ? "bg-sky-100 text-sky-800" : "text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900"
+                  }`}
+                >
+                  <LayersIcon />
+                </button>
+              )}
+            </div>
+            {open && (
+              // Layers on a tinted panel of their own, so they can't be mistaken for pages.
+              <div role="group" aria-label={`Lager på ${page.title}`} className="my-1 ml-3 rounded-lg bg-sky-50 p-1 ring-1 ring-sky-100">
+                {layers.map((b) => (
+                  <span key={b.id} className="block" style={{ paddingLeft: b.depth * 12 }}>
+                    <OptionRow
+                      label={b.label}
+                      selected={value === b.href}
+                      preview={<LayersIcon small />}
+                      tone="layer"
+                      onSelect={() => onSave(b.href)}
+                    />
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </>
+  );
+}
+
+function PageIcon() {
+  return (
+    <Icon className="size-3.5 shrink-0 text-zinc-400">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </Icon>
+  );
+}
+
+/** Stacked sheets, as for the Lager panel. */
+function LayersIcon({ small }: { small?: boolean }) {
+  return (
+    <Icon className={small ? "size-3.5 shrink-0 text-sky-600" : "size-4"}>
+      <path d="m12 3 9 5-9 5-9-5z" />
+      <path d="m3 13 9 5 9-5" />
+    </Icon>
   );
 }
 
