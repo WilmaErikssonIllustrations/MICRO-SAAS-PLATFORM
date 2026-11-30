@@ -68,7 +68,8 @@ Netlify detects Next.js and deploys it with its adapter; no config file
 is needed. In **Add new project → Import an existing project**, pick the
 repository and keep the build command (`npm run build`). Under
 **Project configuration → Environment variables** set `DATABASE_URL`,
-`BETTER_AUTH_SECRET`, the S3 variables, and:
+`BETTER_AUTH_SECRET`, the `S3_*` variables (not `AWS_*`, which Netlify
+reserves), and:
 
 ```
 ROOT_DOMAIN="your-project.netlify.app"
@@ -118,8 +119,10 @@ and a wildcard certificate.
 
 ## Image storage (AWS S3)
 
-Uploads are disabled until `AWS_REGION`, `AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY` and `S3_BUCKET` are set. Browsers upload directly to
+Uploads are disabled until `S3_REGION`, `S3_ACCESS_KEY_ID`,
+`S3_SECRET_ACCESS_KEY` and `S3_BUCKET` are set (the older names `AWS_REGION`,
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` still work, but Netlify
+reserves them). Browsers upload directly to
 the bucket using presigned URLs, so the bucket needs:
 
 1. **CORS** that allows `PUT` from the app's origin:

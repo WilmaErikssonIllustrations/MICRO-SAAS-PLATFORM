@@ -6,8 +6,24 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 // short-lived presigned PUT URL, so files never pass through the app server.
 // S3_ENDPOINT makes it work with S3-compatible services (R2, MinIO) too.
 
+/**
+ * The bucket's region and access keys: S3_REGION, S3_ACCESS_KEY_ID and
+ * S3_SECRET_ACCESS_KEY. Hosts that run on AWS Lambda (Netlify) reserve the
+ * AWS_* names and fill them with their own keys, so the older AWS_* names
+ * are only read when no S3_* key is set, and always all three together.
+ */
+function readCredentials() {
+  const env = process.env;
+  if (env.S3_ACCESS_KEY_ID) {
+    return { region: env.S3_REGION, accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY };
+  }
+  return { region: env.AWS_REGION, accessKeyId: env.AWS_ACCESS_KEY_ID, secretAccessKey: env.AWS_SECRET_ACCESS_KEY };
+}
+
 function readConfig() {
-  const { AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, S3_BUCKET } = process.env;
+  const { S3_BUCKET } = process.env;
+  const { region: AWS_REGION, accessKeyId: AWS_ACCESS_KEY_ID, secretAccessKey: AWS_SECRET_ACCESS_KEY } =
+    readCredentials();
   if (!AWS_REGION || !AWS_ACCESS_KEY_ID || !AWS_SECRET_ACCESS_KEY || !S3_BUCKET) return null;
 
   const endpoint = process.env.S3_ENDPOINT || undefined;
