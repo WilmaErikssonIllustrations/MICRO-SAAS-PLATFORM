@@ -38,6 +38,17 @@ export const BLOCKS: Record<string, { label: string; hint: string; icon: ReactNo
       </>
     ),
   },
+  Form: {
+    label: "Formulär",
+    hint: "Besökare skickar svar till dig",
+    icon: (
+      <>
+        <rect x="4" y="3" width="16" height="5" rx="1.5" />
+        <rect x="4" y="11" width="16" height="5" rx="1.5" />
+        <path d="M4 20h7" />
+      </>
+    ),
+  },
   Section: {
     label: "Grupp",
     hint: "Block med gemensam bakgrund",

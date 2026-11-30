@@ -11,7 +11,9 @@ import {
 } from "@/lib/domains";
 import { getOrCreateUserWebsite, listPages } from "@/lib/websites";
 import { AuroraBackdrop, BrandLink } from "@/components/aurora-backdrop";
+import { FormAnswers } from "./_components/form-answers";
 import { PublishedLink } from "./_components/published-link";
+import { prisma } from "@/lib/prisma";
 import { SiteSettingsForm } from "./_components/site-settings-form";
 
 export const metadata: Metadata = {
@@ -104,6 +106,8 @@ async function Overview() {
         {website.published && <PublishedLink urls={publicUrls} />}
       </section>
 
+      <FormAnswersCard websiteId={website.id} />
+
       <SiteSettingsForm
         addressPrefix={usesPathRouting() ? `${getRootDomain()}/s/` : ""}
         addressSuffix={usesPathRouting() ? "" : `.${getRootDomain()}`}
@@ -113,6 +117,27 @@ async function Overview() {
         customDomain={website.customDomain && domainToUnicode(website.customDomain)}
       />
     </div>
+  );
+}
+
+/** The latest answers sent with the site's forms, and a link to all of them. */
+async function FormAnswersCard({ websiteId }: { websiteId: string }) {
+  const [submissions, total] = await Promise.all([
+    prisma.formSubmission.findMany({ where: { websiteId }, orderBy: { createdAt: "desc" }, take: 5 }),
+    prisma.formSubmission.count({ where: { websiteId } }),
+  ]);
+  return (
+    <section className="space-y-4 rounded-2xl border border-white/10 bg-white/5 p-6 shadow-2xl shadow-black/30 backdrop-blur-xl">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-lg font-semibold">Formulärsvar</h2>
+        {total > submissions.length && (
+          <a href="/dashboard/forms" className="text-sm font-semibold text-violet-300 hover:text-violet-200">
+            Visa alla {total} svar →
+          </a>
+        )}
+      </div>
+      <FormAnswers submissions={submissions} />
+    </section>
   );
 }
 

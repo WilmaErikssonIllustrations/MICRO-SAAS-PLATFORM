@@ -5,6 +5,8 @@ import { type ChangeEvent, Fragment, type ReactNode, useEffect, useRef, useState
 import { createPortal } from "react-dom";
 import { useImageEditor } from "@/components/page-blocks/image-editor-context";
 import { BoxControls, boxSummary } from "@/components/page-blocks/box-field";
+import { FormFieldsControls } from "@/components/page-blocks/form-fields-field";
+import type { FormField } from "@/lib/page/form";
 import { SpacingControls } from "@/components/page-blocks/spacing-field";
 import { type Spacing, spacingSummary } from "@/lib/page/spacing";
 import { setColumnColor } from "@/components/page-blocks/column-colors-field";
@@ -896,6 +898,19 @@ function FieldItem({
             icon={<Icon><rect x="5" y="9" width="14" height="6" rx="1.5" /><path d="M12 2v4M10 4l2-2 2 2M12 22v-4M10 20l2 2 2-2" /></Icon>}
             hint={spacingSummary(spacing)}
             submenu={<SpacingControls value={spacing} onChange={onChange} />}
+          />
+        );
+      }
+      if (kind === "formFields") {
+        const formFields = Array.isArray(value) ? (value as FormField[]) : undefined;
+        return (
+          <MenuItem
+            id={name}
+            label={label}
+            icon={<Icon><rect x="4" y="4" width="16" height="5" rx="1.5" /><rect x="4" y="12" width="16" height="5" rx="1.5" /><path d="M7 21h4" /></Icon>}
+            hint={formFields ? `${formFields.length} st` : undefined}
+            scrollable
+            submenu={<FormFieldsControls value={formFields} onChange={onChange} />}
           />
         );
       }

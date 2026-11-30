@@ -27,10 +27,13 @@ import { ColorField } from "@/components/page-blocks/color-field";
 import { ColumnColorsField } from "@/components/page-blocks/column-colors-field";
 import { ColumnWidthsField } from "@/components/page-blocks/column-widths-field";
 import { FontField, FontListField } from "@/components/page-blocks/font-field";
+import { FormBlock, type FormBlockProps } from "@/components/page-blocks/form-block";
+import { FormFieldsField } from "@/components/page-blocks/form-fields-field";
 import { ImageEditField } from "@/components/page-blocks/image-edit-field";
 import { ImageField } from "@/components/page-blocks/image-field";
 import { type Box, DEFAULT_BOX } from "@/lib/page/box";
 import type { CustomFont } from "@/lib/page/fonts";
+import { DEFAULT_FORM_FIELDS, type FormField } from "@/lib/page/form";
 import { DEFAULT_IMAGE_EDIT, type ImageEdit } from "@/lib/page/image-edit";
 import { type PageLinkMetadata, resolveHref } from "@/lib/page/links";
 import { TEXT_EFFECTS, type TextEffect } from "@/lib/page/text-effect";
@@ -73,7 +76,14 @@ type Components = {
   }>;
   Spacer: Block<{ size: SpacerSize; height: number }>;
   Section: Block<{ content: Slot }>;
+  Form: Block<Omit<FormBlockProps, "submitLabel"> & { submitLabel: string }>;
 };
+
+/**
+ * Passed to Puck's Render on the published site: page URLs for links, and
+ * the website's id, where the Formulär block sends its answers.
+ */
+export type SiteMetadata = PageLinkMetadata & { siteId?: string };
 
 export type RootProps = {
   title: string;
@@ -256,7 +266,7 @@ const layerNameField = {
 
 export const pageConfig: PageConfig = {
   categories: {
-    content: { title: "Innehåll", components: ["Hero", "Heading", "Text", "Image", "Button"] },
+    content: { title: "Innehåll", components: ["Hero", "Heading", "Text", "Image", "Button", "Form"] },
     layout: { title: "Layout", components: ["Section", "Columns", "Spacer"] },
   },
   root: {
@@ -708,6 +718,61 @@ export const pageConfig: PageConfig = {
             {/* See .section-content in SiteRoot: no space at the section's edges. */}
             <Content className="section-content" />
           </Section>,
+        ),
+    },
+    Form: {
+      label: "Formulär",
+      fields: {
+        layerName: layerNameField,
+        formName: {
+          type: "text",
+          label: "Formulärets namn (syns bland svaren)",
+          metadata: { menuLabel: "Namn" },
+        },
+        fields: {
+          type: "custom",
+          label: "Fält",
+          metadata: { kind: "formFields" },
+          render: ({ value, onChange }) => <FormFieldsField label="Fält" value={value} onChange={onChange} />,
+        } satisfies CustomField<FormField[]>,
+        submitLabel: { type: "text", label: "Knapptext", contentEditable: true },
+        successMessage: { type: "textarea", label: "Tack-meddelande", metadata: { menuLabel: "Tack-text" } },
+        align: alignField,
+        width: {
+          type: "radio",
+          label: "Bredd",
+          options: [
+            { label: "Smal", value: "narrow" },
+            { label: "Bred", value: "wide" },
+          ],
+        },
+        buttonColor: colorField("Knappfärg"),
+        buttonTextColor: colorField("Knappens textfärg"),
+        font: fontField("Typsnitt"),
+        ...backgroundFields,
+      },
+      defaultProps: {
+        ...backgroundDefaults,
+        layerName: "",
+        formName: "Kontaktformulär",
+        fields: DEFAULT_FORM_FIELDS,
+        submitLabel: "Skicka",
+        successMessage: "Tack! Vi hör av oss snart.",
+        align: "center",
+        width: "narrow",
+        buttonColor: "",
+        buttonTextColor: "",
+        font: "",
+      },
+      render: ({ puck, id, ...props }) =>
+        withBackground(
+          props,
+          <FormBlock
+            {...props}
+            formId={id}
+            siteId={(puck.metadata as SiteMetadata).siteId}
+            editing={puck.isEditing}
+          />,
         ),
     },
     Spacer: {

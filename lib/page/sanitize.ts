@@ -4,6 +4,7 @@ import sanitizeHtml from "sanitize-html";
 import { type PageData, pageConfig } from "@/lib/page/config";
 import { type CustomFont, isFontValue, isValidFontName } from "@/lib/page/fonts";
 import { sanitizeBox } from "@/lib/page/box";
+import { sanitizeFormFields } from "@/lib/page/form";
 import { sanitizeImageEdit } from "@/lib/page/image-edit";
 import { sanitizeSpacing } from "@/lib/page/spacing";
 import { isPageLink } from "@/lib/page/links";
@@ -111,6 +112,7 @@ function sanitizeValue(field: Field, value: unknown, fallback: unknown, budget: 
       if (kind === "font") return isFontValue(value) ? value : "";
       if (kind === "fontList") return sanitizeFontList(value);
       if (kind === "textStyle") return sanitizeTextStyle(value);
+      if (kind === "formFields") return sanitizeFormFields(value);
       return fallback;
     default:
       // Field types this config doesn't use are dropped.

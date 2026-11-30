@@ -100,6 +100,7 @@ export async function getPublishedPage(hostname: string, slug: string) {
   }
   return {
     redirectTo: null,
+    websiteId: website.id,
     siteTitle: website.title,
     page: { title: page.title, slug: page.slug, data: page.data as unknown as PageData },
     slugs: Object.fromEntries(live.map((p) => [p.id, p.slug])),

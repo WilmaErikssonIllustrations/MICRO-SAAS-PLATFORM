@@ -87,7 +87,7 @@ export const PAGE_TEMPLATES = {
   },
   contact: {
     label: "Kontakt",
-    hint: "E-post, telefon och adress i kort, och en knapp för att mejla",
+    hint: "E-post, telefon och adress i kort, och ett kontaktformulär",
     blocks: () => [
       hero("Kontakta oss", "Vi svarar oftast inom en arbetsdag.", { text: "Skicka ett mejl", link: "mailto:hej@exempel.se" }),
       block("Spacer", { size: "sm" }),
@@ -96,6 +96,9 @@ export const PAGE_TEMPLATES = {
         [cardGroup(SOFT, [subheading("Telefon"), text("<p>070-123 45 67<br>Vardagar 9–17</p>")])],
         [cardGroup(SOFT, [subheading("Besök oss"), text("<p>Gatan 1<br>123 45 Staden</p>")])],
       ]),
+      block("Spacer", { size: "sm" }),
+      block("Heading", { text: "Skriv till oss", align: "center" }),
+      block("Form", { buttonColor: ACCENT }),
       block("Spacer", { size: "md" }),
     ],
   },

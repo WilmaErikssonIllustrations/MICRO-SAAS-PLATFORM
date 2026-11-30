@@ -1,8 +1,8 @@
 import { Render } from "@puckeditor/core/rsc";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { pageConfig } from "@/lib/page/config";
-import { type PageLinkMetadata, pagePath } from "@/lib/page/links";
+import { pageConfig, type SiteMetadata } from "@/lib/page/config";
+import { pagePath } from "@/lib/page/links";
 import { getPublishedPage } from "@/lib/websites";
 
 // Shared by the two public routes: /sites/[host]/[[...slug]] (subdomains
@@ -47,7 +47,9 @@ export async function PublishedSite({
   if (found.redirectTo !== null) redirect(pagePath(basePath, found.redirectTo));
 
   // Buttons that go to another page ("page:<id>") get its URL.
-  const metadata: PageLinkMetadata = {
+  // The Formulär block sends its answers to this website.
+  const metadata: SiteMetadata = {
+    siteId: found.websiteId,
     pageHrefs: Object.fromEntries(Object.entries(found.slugs).map(([id, s]) => [id, pagePath(basePath, s)])),
   };
   // Stored page data was sanitized against pageConfig when it was published.

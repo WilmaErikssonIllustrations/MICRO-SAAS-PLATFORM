@@ -86,9 +86,10 @@ model Website {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  userId String
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pages  Page[]
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pages           Page[]
+  formSubmissions FormSubmission[]
 
   @@index([userId])
 }
@@ -119,4 +120,23 @@ model Page {
 
   @@unique([websiteId, slug])
   @@index([websiteId])
+}
+
+// An answer to a Formulär block on a published website, for its owner.
+model FormSubmission {
+  id        String   @id @default(cuid())
+  // The Formulär block's id, and its name and page when it was sent (the
+  // block or page may be renamed or removed later).
+  formId    String
+  formName  String
+  pageId    String?
+  pageTitle String
+  // [{ label, value }], in the form's order.
+  data      Json
+  createdAt DateTime @default(now())
+
+  websiteId String
+  website   Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, createdAt])
 }
