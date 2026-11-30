@@ -100,12 +100,14 @@ function ImageEditorDialog({ target, onClose }: { target: ImageEditorTarget; onC
                   type="button"
                   role="tab"
                   aria-selected={device === key}
+                  aria-label={DEVICES[key]}
+                  title={key === "all" ? "Alla enheter" : DEVICES[key]}
                   onClick={() => setDevice(key)}
-                  className={`rounded-md px-3 py-1 font-medium ${
-                    device === key ? "bg-violet-600 text-white" : "text-zinc-600 hover:text-zinc-900"
+                  className={`flex size-8 items-center justify-center rounded-md ${
+                    device === key ? "bg-violet-600 text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
                   }`}
                 >
-                  {DEVICES[key]}
+                  <DeviceIcon device={key} />
                 </button>
               ))}
             </div>
@@ -241,6 +243,53 @@ const DEVICES = {
   phone: "Mobil",
 } as const satisfies Record<ImageDevice, string>;
 type Device = ImageDevice;
+
+/** The device switch's icons; "Alla" is a computer with a phone in front (responsive). */
+function DeviceIcon({ device }: { device: Device }) {
+  const paths = {
+    all: (
+      <>
+        <path d="M13 16H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v3" />
+        <path d="M7 20h6M10 16v4" />
+        <rect x="15" y="10" width="7" height="11" rx="1.5" />
+        <path d="M18.5 18h0" />
+      </>
+    ),
+    desktop: (
+      <>
+        <rect x="3" y="4" width="18" height="12" rx="1.5" />
+        <path d="M8 20h8M12 16v4" />
+      </>
+    ),
+    tablet: (
+      <>
+        <rect x="5" y="3" width="14" height="18" rx="2" />
+        <path d="M12 18h0" />
+      </>
+    ),
+    phone: (
+      <>
+        <rect x="7" y="3" width="10" height="18" rx="2" />
+        <path d="M11 18h2" />
+      </>
+    ),
+  } satisfies Record<Device, ReactNode>;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {paths[device]}
+    </svg>
+  );
+}
 
 /** Whether a device follows Alla or has its own settings, and a way back. */
 function DeviceNotice({ name, own, onFollow }: { name: string; own: boolean; onFollow: () => void }) {
