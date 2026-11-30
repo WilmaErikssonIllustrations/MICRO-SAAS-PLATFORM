@@ -141,7 +141,10 @@ function ImageEditorDialog({ target, onClose }: { target: ImageEditorTarget; onC
 
         <div className="flex w-full flex-col border-t border-zinc-200 md:w-80 md:border-t-0 md:border-l">
           <div className="flex items-center justify-between px-5 pt-4">
-            <h2 className="text-base font-semibold">Redigera bild</h2>
+            {/* The tabs are icons, so the open one is named here. */}
+            <h2 className="text-base font-semibold">
+              Redigera bild <span className="font-normal text-zinc-500">· {TABS[tab]}</span>
+            </h2>
             <button type="button" onClick={onClose} aria-label="Stäng" className="rounded-lg p-1.5 text-zinc-500 hover:bg-zinc-100">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                 <path d="M6 6l12 12M18 6 6 18" />
@@ -167,8 +170,6 @@ function ImageEditorDialog({ target, onClose }: { target: ImageEditorTarget; onC
           </div>
 
           <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm">
-            {/* The tabs are icons, so say which one is open. */}
-            <p className="-mb-2 text-xs font-semibold tracking-wide text-zinc-400 uppercase">{TABS[tab]}</p>
             {device !== "all" && (
               <DeviceNotice
                 name={DEVICES[device].toLowerCase()}

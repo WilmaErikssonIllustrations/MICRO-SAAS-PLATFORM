@@ -141,7 +141,7 @@ function LabelInput({ value, onSave }: { value: string; onSave: (label: string) 
           save();
         }
       }}
-      className="h-8 min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-2 text-sm focus:border-violet-500 focus:outline-none"
+      className="h-8 w-0 min-w-0 flex-1 rounded-md border border-zinc-200 bg-transparent px-2 text-sm focus:border-violet-500 focus:outline-none"
     />
   );
 }
