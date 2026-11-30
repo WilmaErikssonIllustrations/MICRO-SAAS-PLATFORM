@@ -1,7 +1,7 @@
 "use client";
 
 import { createUsePuck, useGetPuck } from "@puckeditor/core";
-import { type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import { ImageEditorContext, type ImageEditorTarget } from "@/components/page-blocks/image-editor-context";
 import { updateBlockProps } from "@/components/page-blocks/update-block";
 import type { PageConfig } from "@/lib/page/config";
@@ -48,6 +48,21 @@ function FontPreviews() {
 
 const TABS = { adjust: "Justera", filter: "Filter", crop: "Beskär", shape: "Form" } as const;
 type Tab = keyof typeof TABS;
+
+/** The tabs as icons: sliders, a magic wand, a crop frame and a rounded corner. */
+const TAB_ICONS: Record<Tab, ReactNode> = {
+  adjust: (
+    <>
+      <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+      <circle cx="15" cy="6" r="2" />
+      <circle cx="9" cy="12" r="2" />
+      <circle cx="17" cy="18" r="2" />
+    </>
+  ),
+  filter: <path d="m14 4 1 2 2 1-2 1-1 2-1-2-2-1 2-1zM5 21 16 10M18 15l.7 1.3L20 17l-1.3.7L18 19l-.7-1.3L16 17l1.3-.7z" />,
+  crop: <path d="M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2" />,
+  shape: <path d="M4 20V12a8 8 0 0 1 8-8h8" />,
+};
 
 const SLIDERS = [
   { key: "brightness", label: "Ljusstyrka" },
@@ -141,15 +156,19 @@ function ImageEditorDialog({ target, onClose }: { target: ImageEditorTarget; onC
                 type="button"
                 role="tab"
                 aria-selected={tab === key}
+                aria-label={TABS[key]}
+                title={TABS[key]}
                 onClick={() => setTab(key)}
-                className={`flex-1 rounded-md px-2 py-1.5 font-medium ${tab === key ? "bg-(--editor-surface) text-violet-700 shadow-sm" : "text-zinc-600 hover:text-zinc-900"}`}
+                className={`flex flex-1 items-center justify-center rounded-md py-1.5 ${tab === key ? "bg-(--editor-surface) text-violet-700 shadow-sm" : "text-zinc-600 hover:text-zinc-900"}`}
               >
-                {TABS[key]}
+                <LineIcon>{TAB_ICONS[key]}</LineIcon>
               </button>
             ))}
           </div>
 
           <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 text-sm">
+            {/* The tabs are icons, so say which one is open. */}
+            <p className="-mb-2 text-xs font-semibold tracking-wide text-zinc-400 uppercase">{TABS[tab]}</p>
             {device !== "all" && (
               <DeviceNotice
                 name={DEVICES[device].toLowerCase()}
@@ -189,10 +208,11 @@ function ImageEditorDialog({ target, onClose }: { target: ImageEditorTarget; onC
             {tab === "crop" && (
               <>
                 {!target.background && (
-                  <Choice
+                  <ShapeChoice
                     label="Format"
                     value={edit.aspect}
                     options={IMAGE_ASPECTS}
+                    shape={(key) => ASPECT_SHAPES[key]}
                     onChange={(aspect) => change({ aspect })}
                   />
                 )}
@@ -200,15 +220,28 @@ function ImageEditorDialog({ target, onClose }: { target: ImageEditorTarget; onC
                 <p className="text-xs text-zinc-500">Klicka i bilden för att välja vad som ska synas i mitten.</p>
                 <Slider label="Fokus vågrätt" value={edit.focusX} {...IMAGE_RANGES.focusX} unit=" %" onChange={(focusX) => change({ focusX })} />
                 <Slider label="Fokus lodrätt" value={edit.focusY} {...IMAGE_RANGES.focusY} unit=" %" onChange={(focusY) => change({ focusY })} />
-                <div className="grid grid-cols-2 gap-2">
-                  <Toggle label="Spegla vågrätt" active={edit.flipX} onClick={() => change({ flipX: !edit.flipX })} />
-                  <Toggle label="Spegla lodrätt" active={edit.flipY} onClick={() => change({ flipY: !edit.flipY })} />
+                <div>
+                  <p className="mb-2 font-medium">Spegla</p>
+                  <div className="flex gap-2">
+                    <IconToggle label="Spegla vågrätt" active={edit.flipX} onClick={() => change({ flipX: !edit.flipX })}>
+                      <path d="M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z" />
+                    </IconToggle>
+                    <IconToggle label="Spegla lodrätt" active={edit.flipY} onClick={() => change({ flipY: !edit.flipY })}>
+                      <path d="M3 12h18M7 8l5-5 5 5zM7 16l5 5 5-5z" />
+                    </IconToggle>
+                  </div>
                 </div>
               </>
             )}
 
             {tab === "shape" && (
-              <Choice label="Hörn" value={edit.radius} options={IMAGE_RADII} onChange={(radius) => change({ radius })} />
+              <ShapeChoice
+                label="Hörn"
+                value={edit.radius}
+                options={IMAGE_RADII}
+                shape={(key) => ({ width: 28, height: 28, borderRadius: RADIUS_PX[key] })}
+                onChange={(radius) => change({ radius })}
+              />
             )}
           </div>
 
@@ -434,38 +467,92 @@ function Slider({
   );
 }
 
-function Choice<K extends string>({
+/** The formats as rectangles of their shape ("Original": a dashed frame). */
+const ASPECT_SHAPES: Record<keyof typeof IMAGE_ASPECTS, CSSProperties> = {
+  original: { width: 30, height: 22, borderStyle: "dashed" },
+  "1:1": { width: 24, height: 24 },
+  "4:3": { width: 30, height: 22.5 },
+  "16:9": { width: 32, height: 18 },
+  "3:4": { width: 21, height: 28 },
+};
+
+/** Corner sizes, scaled down to the 28 px sample. */
+const RADIUS_PX: Record<keyof typeof IMAGE_RADII, number> = { none: 0, sm: 5, lg: 10, full: 9999 };
+
+/** A choice shown as shapes (formats, corners); the name is the tooltip and shows beside the label. */
+function ShapeChoice<K extends string>({
   label,
   value,
   options,
+  shape,
   onChange,
 }: {
   label: string;
   value: K;
   options: Record<K, { label: string }>;
+  shape: (key: K) => CSSProperties;
   onChange: (value: K) => void;
 }) {
   return (
     <div>
-      <p className="mb-2 font-medium">{label}</p>
-      <div className="grid grid-cols-2 gap-2">
+      <p className="mb-2 font-medium">
+        {label}
+        <span className="ml-1.5 font-normal text-zinc-500">{options[value]?.label}</span>
+      </p>
+      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
         {(Object.keys(options) as K[]).map((key) => (
-          <Toggle key={key} label={options[key].label} active={value === key} onClick={() => onChange(key)} />
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={value === key}
+            aria-label={options[key].label}
+            title={options[key].label}
+            onClick={() => onChange(key)}
+            className={`flex size-12 items-center justify-center rounded-lg border ${
+              value === key ? "border-violet-600 bg-violet-50 text-violet-700" : "border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+            }`}
+          >
+            <span aria-hidden className="block border-2 border-current" style={shape(key)} />
+          </button>
         ))}
       </div>
     </div>
   );
 }
 
-function Toggle({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+/** An on/off button with an icon; the name is the tooltip. */
+function IconToggle({
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
       aria-pressed={active}
+      aria-label={label}
+      title={label}
       onClick={onClick}
-      className={`rounded-lg border px-3 py-2 text-sm ${active ? "border-violet-600 bg-violet-50 font-semibold text-violet-800" : "border-zinc-200 hover:bg-zinc-50"}`}
+      className={`flex size-12 items-center justify-center rounded-lg border ${
+        active ? "border-violet-600 bg-violet-50 text-violet-700" : "border-zinc-200 text-zinc-600 hover:bg-zinc-50"
+      }`}
     >
-      {label}
+      <LineIcon>{children}</LineIcon>
     </button>
+  );
+}
+
+function LineIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {children}
+    </svg>
   );
 }
