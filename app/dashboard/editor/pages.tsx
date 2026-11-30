@@ -368,6 +368,18 @@ function PageSettingsDialog({ page, siteUrl, onClose }: { page: EditorPage; site
               ? "Startsidan ligger alltid på webbplatsens huvudadress."
               : `${slugFollows ? "Adressen följer namnet. " : ""}Knappar som länkar hit följer med om du ändrar adressen. Ändringen syns direkt.`}
           </span>
+          {!isStart && slugify(title) && slug !== slugify(title) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSlug(slugify(title));
+                setSlugFollows(true);
+              }}
+              className="justify-self-start rounded-md px-1.5 py-0.5 text-xs font-semibold text-violet-700 hover:bg-violet-50"
+            >
+              Använd namnet: /{slugify(title)}
+            </button>
+          )}
         </label>
 
         {error && <p className="text-sm text-red-600">{error}</p>}
