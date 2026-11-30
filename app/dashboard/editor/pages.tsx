@@ -366,7 +366,7 @@ function PageSettingsDialog({ page, siteUrl, onClose }: { page: EditorPage; site
           <span className="text-xs font-normal text-zinc-500">
             {isStart
               ? "Startsidan ligger alltid på webbplatsens huvudadress."
-              : `${slugFollows ? "Adressen följer namnet. " : ""}Knappar som länkar hit följer med om du ändrar adressen. Ändringen syns direkt.`}
+              : `${slugFollows ? "Adressen följer namnet. " : ""}Knappar som länkar hit följer med om du ändrar adressen, och den gamla adressen leder hit. Ändringen syns direkt.`}
           </span>
           {!isStart && slugify(title) && slug !== slugify(title) && (
             <button

@@ -1,6 +1,6 @@
 import { Render } from "@puckeditor/core/rsc";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { pageConfig } from "@/lib/page/config";
 import { type PageLinkMetadata, pagePath } from "@/lib/page/links";
 import { getPublishedPage } from "@/lib/websites";
@@ -26,7 +26,7 @@ async function findPage(hostname: string, segments: string[] | undefined) {
 
 export async function publishedSiteMetadata(hostname: string, segments?: string[]): Promise<Metadata> {
   const found = await findPage(hostname, segments);
-  if (!found) return { title: "Sidan hittades inte" };
+  if (!found || found.redirectTo !== null) return { title: "Sidan hittades inte" };
   // The start page is the site; other pages are "Page – Site".
   return { title: found.page.slug ? `${found.page.title} – ${found.siteTitle}` : found.siteTitle };
 }
@@ -43,6 +43,8 @@ export async function PublishedSite({
 }) {
   const found = await findPage(hostname, slug);
   if (!found) notFound();
+  // A page that was renamed: its old address goes to the new one.
+  if (found.redirectTo !== null) redirect(pagePath(basePath, found.redirectTo));
 
   // Buttons that go to another page ("page:<id>") get its URL.
   const metadata: PageLinkMetadata = {

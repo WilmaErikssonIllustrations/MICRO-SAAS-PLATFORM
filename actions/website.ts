@@ -19,6 +19,8 @@ export type EditorActionResult = { ok: boolean; message: string };
 
 const MAX_PAGE_TITLE = 60;
 const MAX_PAGES = 50;
+/** Earlier addresses kept per page, for redirects. */
+const MAX_OLD_SLUGS = 10;
 
 /** The user's website and one of its pages; never trusts the page id alone. */
 async function ownedPage(pageId: unknown) {
@@ -166,7 +168,14 @@ export async function updatePage(pageId: string, input: { title: string; slug: s
       }
     }
 
-    await prisma.page.update({ where: { id: owned.page.id }, data: { title, slug } });
+    // The old address keeps working: visitors there are sent to the new one.
+    const { slug: oldSlug, oldSlugs } = owned.page;
+    const movedFrom =
+      oldSlug && oldSlug !== slug ? [...oldSlugs.filter((s) => s !== slug && s !== oldSlug), oldSlug] : oldSlugs;
+    await prisma.page.update({
+      where: { id: owned.page.id },
+      data: { title, slug, oldSlugs: movedFrom.filter((s) => s !== slug).slice(-MAX_OLD_SLUGS) },
+    });
     // Names and addresses apply right away, also on the public site.
     expireWebsiteCache(owned.website);
     return { ok: true, message: "Sparat!" };

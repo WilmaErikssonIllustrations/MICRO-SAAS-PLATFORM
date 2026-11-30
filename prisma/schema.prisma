@@ -100,6 +100,9 @@ model Page {
   id        String   @id @default(cuid())
   // "" for the start page, else lowercase words joined by "-".
   slug      String
+  // Addresses the page had before; visitors there are sent to `slug`
+  // (unless another page has taken the address since).
+  oldSlugs  String[] @default([])
   // The page's name in the editor, and its title in the browser.
   title     String
   // The published page (root props + blocks); {} until first published.

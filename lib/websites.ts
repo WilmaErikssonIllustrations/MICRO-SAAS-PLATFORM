@@ -85,7 +85,7 @@ export async function getPublishedPage(hostname: string, slug: string) {
         ? { subdomain: match.subdomain, published: true }
         : // www.foo.se and foo.se are the same site.
           { customDomain: { in: domainVariants(match.domain) }, published: true },
-    include: { pages: { select: { id: true, slug: true, title: true, data: true } } },
+    include: { pages: { select: { id: true, slug: true, title: true, data: true, oldSlugs: true } } },
   });
   if (!website) return null;
   cacheTag(websiteTag(website.id));
@@ -93,8 +93,13 @@ export async function getPublishedPage(hostname: string, slug: string) {
   // Pages that have been published (a new page is live once the site is published again).
   const live = website.pages.filter((page) => storedPage(page.data));
   const page = live.find((p) => p.slug === slug);
-  if (!page) return null;
+  if (!page) {
+    // An address a page had before it was renamed: send visitors to its new one.
+    const moved = slug ? live.find((p) => p.oldSlugs.includes(slug)) : undefined;
+    return moved ? { redirectTo: moved.slug } : null;
+  }
   return {
+    redirectTo: null,
     siteTitle: website.title,
     page: { title: page.title, slug: page.slug, data: page.data as unknown as PageData },
     slugs: Object.fromEntries(live.map((p) => [p.id, p.slug])),
