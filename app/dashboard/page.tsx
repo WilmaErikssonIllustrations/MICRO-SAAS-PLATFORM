@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { domainToUnicode } from "node:url";
 import { Suspense } from "react";
 import { signOut } from "@/actions/auth";
-import { requireUser } from "@/lib/current-user";
+import { isAdmin } from "@/lib/admin";
+import { getSession, requireUser } from "@/lib/current-user";
 import {
   getCustomDomainTarget,
   getRootDomain,
@@ -49,9 +50,17 @@ export default function DashboardPage() {
 
 async function AccountMenu() {
   const user = await requireUser();
+  // Not while signed in as a customer: the banner leads back instead.
+  const session = await getSession();
+  const showAdmin = !session?.session.impersonatedBy && isAdmin(user);
 
   return (
     <div className="flex shrink-0 items-center gap-3 text-sm">
+      {showAdmin && (
+        <a href="/admin" className="rounded-md bg-fuchsia-500/20 px-3 py-1.5 font-semibold text-fuchsia-200 hover:bg-fuchsia-500/30">
+          Admin
+        </a>
+      )}
       <span className="hidden text-zinc-400 sm:inline">{user.email}</span>
       <form action={signOut}>
         <button

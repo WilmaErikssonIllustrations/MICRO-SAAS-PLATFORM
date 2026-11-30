@@ -24,7 +24,7 @@ export function proxy(request: NextRequest) {
 
   // Optimistic check only: it looks for a session cookie without hitting the
   // database. Pages and Server Actions still verify the session via requireUser().
-  if (pathname.startsWith("/dashboard") && !getSessionCookie(request)) {
+  if ((pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) && !getSessionCookie(request)) {
     return NextResponse.redirect(new URL("/sign-in", request.url));
   }
 

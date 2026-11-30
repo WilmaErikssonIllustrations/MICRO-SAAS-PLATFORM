@@ -2,6 +2,7 @@ import "server-only";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { admin } from "better-auth/plugins";
 import { prisma } from "@/lib/prisma";
 import { createWebsiteForUser } from "@/lib/websites";
 
@@ -22,6 +23,12 @@ export const auth = betterAuth({
       },
     },
   },
-  // Lets auth.api calls in Server Actions set the session cookie.
-  plugins: [nextCookies()],
+  plugins: [
+    // Roles and "sign in as a customer" for /admin (lib/admin.ts). An admin's
+    // customer session lasts an hour at most.
+    admin({ impersonationSessionDuration: 60 * 60 }),
+    // Lets auth.api calls in Server Actions set the session cookie. Last, so
+    // it sees the other plugins' cookies too.
+    nextCookies(),
+  ],
 });

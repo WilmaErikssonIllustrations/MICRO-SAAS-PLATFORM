@@ -32,6 +32,8 @@ machine without any extra setup.
 | Page editor (Puck) and its blocks | `app/dashboard/editor/`, `lib/page/config.tsx`, `components/page-blocks/` |
 | Server-side validation of page data | `lib/page/sanitize.ts` |
 | Image uploads (presigned S3 PUT) | `lib/storage.ts`, `actions/uploads.ts` |
+| Forms on published sites, answers on the dashboard | `components/page-blocks/form-block.tsx`, `actions/forms.ts`, `app/dashboard/forms/` |
+| Admin: every customer, "Logga in som" | `app/admin/`, `lib/admin.ts`, `actions/admin.ts` |
 
 - **Multitenancy:** every website has a unique `subdomain` and an optional
   unique `customDomain`. `proxy.ts` looks at the `Host` header. The platform
@@ -44,6 +46,14 @@ machine without any extra setup.
   unknown blocks and props are dropped, links are limited to
   http(s)/mailto/tel/#anchors, rich text HTML is sanitized, and images must
   come from our bucket.
+- **Forms:** the Formulär block posts to a Server Action that checks the
+  answers against the form as published (not the draft), with a hidden bot
+  field and a per-site limit of 20 answers a minute, and stores them in
+  `FormSubmission`.
+- **Admins** are listed in `ADMIN_EMAILS` (comma-separated); such an account
+  gets the `admin` role the first time it opens `/admin`. "Logga in som"
+  uses Better Auth's admin plugin: a one-hour session as the customer, and
+  a banner at the bottom leads back.
 - **Caching:** public pages are cached per hostname and expired when the
   owner publishes or changes the site's addresses.
 
@@ -68,8 +78,8 @@ Netlify detects Next.js and deploys it with its adapter; no config file
 is needed. In **Add new project → Import an existing project**, pick the
 repository and keep the build command (`npm run build`). Under
 **Project configuration → Environment variables** set `DATABASE_URL`,
-`BETTER_AUTH_SECRET`, the `S3_*` variables (not `AWS_*`, which Netlify
-reserves), and:
+`BETTER_AUTH_SECRET`, `ADMIN_EMAILS`, the `S3_*` variables (not `AWS_*`,
+which Netlify reserves), and:
 
 ```
 ROOT_DOMAIN="your-project.netlify.app"

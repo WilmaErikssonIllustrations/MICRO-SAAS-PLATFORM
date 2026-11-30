@@ -15,6 +15,12 @@ model User {
   image         String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  // Better Auth's admin plugin: "admin" can see every customer on /admin
+  // and sign in as them. Ban fields are the plugin's, unused for now.
+  role          String?
+  banned        Boolean?  @default(false)
+  banReason     String?
+  banExpires    DateTime?
   sessions      Session[]
   accounts      Account[]
   websites      Website[]
@@ -22,13 +28,15 @@ model User {
 
 // Session, Account and Verification are managed by Better Auth.
 model Session {
-  id        String   @id
-  token     String   @unique
-  expiresAt DateTime
-  ipAddress String?
-  userAgent String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String   @id
+  token          String   @unique
+  expiresAt      DateTime
+  ipAddress      String?
+  userAgent      String?
+  // Set while an admin is signed in as this user (the admin's user id).
+  impersonatedBy String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
