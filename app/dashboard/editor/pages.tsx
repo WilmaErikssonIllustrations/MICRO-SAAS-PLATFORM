@@ -291,6 +291,13 @@ function PageSettingsDialog({ page, siteUrl, onClose }: { page: EditorPage; site
   const isStart = page.slug === "";
   const [title, setTitle] = useState(page.title);
   const [slug, setSlug] = useState(page.slug);
+  // The address follows the name ("Kassa" -> /kassa, renamed "Kassan" ->
+  // /kassan) while it is the one made from the name (maybe with -2, -3...),
+  // until the address is typed by hand.
+  const [slugFollows, setSlugFollows] = useState(() => {
+    const fromName = slugify(page.title);
+    return !isStart && fromName !== "" && (page.slug === fromName || new RegExp(`^${fromName}-\\d+$`).test(page.slug));
+  });
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, startAction] = useTransition();
@@ -333,7 +340,10 @@ function PageSettingsDialog({ page, siteUrl, onClose }: { page: EditorPage; site
             autoFocus
             value={title}
             maxLength={60}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              if (slugFollows) setSlug(slugify(event.target.value) || page.slug);
+            }}
             className="h-10 rounded-lg border border-zinc-200 px-3 font-normal focus:border-violet-500 focus:outline-none"
           />
         </label>
@@ -346,14 +356,17 @@ function PageSettingsDialog({ page, siteUrl, onClose }: { page: EditorPage; site
               disabled={isStart}
               maxLength={60}
               placeholder={isStart ? "" : "om-oss"}
-              onChange={(event) => setSlug(event.target.value.toLowerCase())}
+              onChange={(event) => {
+                setSlug(event.target.value.toLowerCase());
+                setSlugFollows(false);
+              }}
               className="h-10 min-w-0 flex-1 rounded-r-lg bg-transparent pr-3 font-normal focus:outline-none disabled:text-zinc-400"
             />
           </span>
           <span className="text-xs font-normal text-zinc-500">
             {isStart
               ? "Startsidan ligger alltid på webbplatsens huvudadress."
-              : "Knappar som länkar hit följer med om du ändrar adressen. Ändringen syns direkt."}
+              : `${slugFollows ? "Adressen följer namnet. " : ""}Knappar som länkar hit följer med om du ändrar adressen. Ändringen syns direkt.`}
           </span>
         </label>
 
