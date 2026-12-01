@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { createPage, deletePage, updatePage } from "@/actions/website";
 import { slugify, validateSlug } from "@/lib/page/links";
 import type { BlockOutline } from "@/lib/page/outline";
-import { PAGE_TEMPLATES, type PageTemplate } from "@/lib/page/templates";
+import { PAGE_TEMPLATES, type PageTemplate, templatePreview } from "@/lib/page/templates";
 
 // The site's pages in the editor: the page switcher in the top bar, and the
 // dialogs to add a page or change one. Each page is edited on its own
@@ -265,14 +265,18 @@ function NewPageDialog({ current, onClose }: { current: EditorPage | undefined; 
                 type="button"
                 aria-pressed={selectedKey === option.key}
                 onClick={() => choose(option.start)}
-                className={`rounded-lg border px-3 py-2 text-left text-sm ${
+                className={`overflow-hidden rounded-lg border text-left text-sm ${
                   selectedKey === option.key
                     ? "border-violet-600 bg-violet-50 text-violet-900"
                     : "border-zinc-200 hover:bg-zinc-50"
                 }`}
               >
-                <span className="block truncate font-semibold">{option.label}</span>
-                <span className="block text-xs text-zinc-500">{option.hint}</span>
+                {option.start.kind === "template" && (
+                  // eslint-disable-next-line @next/next/no-img-element -- small static preview from public/
+                  <img src={templatePreview(option.start.template)} alt="" className="aspect-[5/2] w-full object-cover" />
+                )}
+                <span className="block truncate px-3 pt-2 font-semibold">{option.label}</span>
+                <span className="block px-3 pb-2 text-xs text-zinc-500">{option.hint}</span>
               </button>
             ))}
           </div>

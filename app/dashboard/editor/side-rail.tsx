@@ -6,11 +6,14 @@ import { createPortal } from "react-dom";
 import { pageConfig } from "@/lib/page/config";
 import { addBlock, BLOCKS, BlockIcon } from "./block-tile";
 import { LayersPanel } from "./layers-panel";
+import { TemplatesPanel } from "./templates-panel";
+import { TEMPLATE_ICON } from "@/components/page-blocks/editor-icons";
 
 // The icons in Puck's left rail, without text labels (names show as
 // tooltips). The "blocks" item becomes a plus that opens a dropdown of
 // everything that can be added, instead of a side panel, and the outline
-// becomes the Lager panel, where blocks can be renamed.
+// becomes the Lager panel, where blocks can be renamed. Mallar lists the
+// page templates (templates-panel.tsx).
 
 export const sideRailPlugins: Plugin[] = [
   { ...blocksPlugin(), label: "", icon: <AddBlockButton /> },
@@ -25,6 +28,16 @@ export const sideRailPlugins: Plugin[] = [
           <path d="M2 12a1 1 0 0 0 .6.9l8.6 3.9a2 2 0 0 0 1.6 0l8.6-3.9A1 1 0 0 0 22 12" />
           <path d="M2 17a1 1 0 0 0 .6.9l8.6 3.9a2 2 0 0 0 1.6 0l8.6-3.9A1 1 0 0 0 22 17" />
         </RailIcon>
+      </span>
+    ),
+  },
+  {
+    name: "templates",
+    label: "",
+    render: () => <TemplatesPanel />,
+    icon: (
+      <span title="Mallar" className="block size-full">
+        <RailIcon>{TEMPLATE_ICON}</RailIcon>
       </span>
     ),
   },
