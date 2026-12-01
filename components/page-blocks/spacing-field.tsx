@@ -8,7 +8,6 @@ import {
   isDefaultSpacing,
   SPACING_LABELS,
   SPACING_MAX,
-  SPACING_PRESETS,
   SPACING_STEP,
   type Spacing,
   type SpacingSide,
@@ -17,7 +16,7 @@ import {
 
 // Space around a block (lib/page/spacing.ts), for people who don't know
 // CSS: a small picture of the block with its space around it, and per
-// side ready-made sizes or pixels. Used in the side panel, the right-click
+// side a slider and the exact number of pixels. Used in the side panel, the right-click
 // menu and the toolbar. On the page itself the space above and below can
 // also be dragged (app/dashboard/editor/resize-handles.tsx).
 
@@ -123,48 +122,45 @@ function SideRow({
   onChange: (value: number) => void;
 }) {
   const icon = { top: "↑", bottom: "↓", left: "←", right: "→" }[side];
+  // Typed text is kept while it's being written (e.g. an empty field), and
+  // only valid numbers are passed on.
+  const [typed, setTyped] = useState<string | null>(null);
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between">
-        <span className="font-medium">
-          <span aria-hidden className="mr-1 text-violet-600">{icon}</span>
-          {label}
-        </span>
-        <span className="flex items-center gap-1 text-zinc-500">
+      <span className="font-medium">
+        <span aria-hidden className="mr-1 text-violet-600">{icon}</span>
+        {label}
+      </span>
+      {/* A slider for dragging, beside the exact number in pixels. */}
+      <div className="mt-1 flex items-center gap-2">
+        <input
+          type="range"
+          aria-label={label}
+          min={0}
+          max={SPACING_MAX}
+          step={SPACING_STEP}
+          value={value}
+          onChange={(event) => onChange(Number(event.target.value))}
+          className="min-w-0 flex-1 accent-violet-600"
+        />
+        <span className="flex shrink-0 items-center gap-1 text-zinc-500">
           <input
             type="number"
             aria-label={`${label} (px)`}
             min={0}
             max={SPACING_MAX}
             step={SPACING_STEP}
-            value={value}
+            value={typed ?? value}
             onChange={(event) => {
+              setTyped(event.target.value);
               const number = Number(event.target.value);
-              if (Number.isFinite(number)) onChange(number);
+              if (event.target.value !== "" && Number.isFinite(number)) onChange(number);
             }}
+            onBlur={() => setTyped(null)}
             className="h-7 w-16 rounded-md border border-zinc-200 px-1.5 text-right text-zinc-800 tabular-nums focus:border-violet-500 focus:outline-none"
           />
           px
         </span>
-      </div>
-      <div role="group" aria-label={label} className="grid grid-cols-5 gap-1 rounded-lg bg-zinc-100 p-1">
-        {SPACING_PRESETS.map((preset) => (
-          <button
-            key={preset.value}
-            type="button"
-            title={`${preset.label} (${preset.value} px)`}
-            aria-label={`${label}: ${preset.label}`}
-            aria-pressed={value === preset.value}
-            onClick={() => onChange(preset.value)}
-            className={`rounded-md px-1 py-1 text-xs ${
-              value === preset.value
-                ? "bg-(--editor-surface) font-semibold text-violet-700 shadow-sm"
-                : "text-zinc-600 hover:text-zinc-900"
-            }`}
-          >
-            {preset.short}
-          </button>
-        ))}
       </div>
     </div>
   );

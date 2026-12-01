@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
-// Extra space around a block, picked without any CSS knowledge: presets
-// (Inget, S, M, L, XL) or pixels, in the menu or by dragging on the page.
+// Extra space around a block, picked without any CSS knowledge: a slider or
+// pixels in the menu, or by dragging the handles on the page.
 //   top / bottom - space above and below the block, outside its
 //                  background, added to the block's normal spacing
 //   left / right - moves the block's content in from its edges
@@ -15,15 +15,6 @@ export const DEFAULT_SPACING: Spacing = { top: 0, bottom: 0, left: 0, right: 0 }
 
 export const SPACING_MAX = 400;
 export const SPACING_STEP = 4;
-
-/** Ready-made sizes, so nobody has to think in pixels. */
-export const SPACING_PRESETS = [
-  { label: "Inget", short: "0", value: 0 },
-  { label: "Litet", short: "S", value: 16 },
-  { label: "Mellan", short: "M", value: 40 },
-  { label: "Stort", short: "L", value: 80 },
-  { label: "Extra stort", short: "XL", value: 160 },
-] as const;
 
 export const SPACING_LABELS: Record<SpacingSide, string> = {
   top: "Ovanför",

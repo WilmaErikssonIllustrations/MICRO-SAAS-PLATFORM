@@ -5,6 +5,7 @@ import { type ChangeEvent, Fragment, type ReactNode, useEffect, useRef, useState
 import { createPortal } from "react-dom";
 import { useImageEditor } from "@/components/page-blocks/image-editor-context";
 import { BoxControls, boxSummary } from "@/components/page-blocks/box-field";
+import { SIZE_ICON, SPACE_ICON } from "@/components/page-blocks/editor-icons";
 import { FormFieldsControls } from "@/components/page-blocks/form-fields-field";
 import type { FormField } from "@/lib/page/form";
 import { SpacingControls } from "@/components/page-blocks/spacing-field";
@@ -920,7 +921,7 @@ function FieldItem({
           <MenuItem
             id={name}
             label={label}
-            icon={<Icon><rect x="4" y="5" width="16" height="14" rx="3" /></Icon>}
+            icon={<Icon>{SIZE_ICON}</Icon>}
             hint={boxSummary(box)}
             submenu={<BoxControls value={box} onChange={onChange} />}
           />
@@ -932,8 +933,7 @@ function FieldItem({
           <MenuItem
             id={name}
             label={label}
-            // Arrows pushing apart from a block, up and down.
-            icon={<Icon><rect x="5" y="9" width="14" height="6" rx="1.5" /><path d="M12 2v4M10 4l2-2 2 2M12 22v-4M10 20l2 2 2-2" /></Icon>}
+            icon={<Icon>{SPACE_ICON}</Icon>}
             hint={spacingSummary(spacing)}
             submenu={<SpacingControls value={spacing} onChange={onChange} />}
           />

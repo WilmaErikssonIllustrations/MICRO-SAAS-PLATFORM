@@ -172,12 +172,14 @@ const backgroundFields = {
   bgColor: replacesImage(inGroup(colorField("Bakgrundsfärg"), "background"), "bgImage"),
   bgImage: inGroup(imageField("Bakgrundsbild"), "background"),
   bgImageEdit: inGroup(imageEditField("bgImage", "bgImageEdit", true, "Redigera bakgrundsbild"), "background"),
-  bgBox: inGroup({
+  // The block's size (and the box its background is drawn in): a row of its
+  // own, not under Bakgrund, since it applies without a background too.
+  bgBox: {
     type: "custom",
-    label: "Ruta",
+    label: "Storlek",
     metadata: { kind: "box" },
-    render: ({ value, onChange }) => <BoxField label="Ruta" value={value} onChange={onChange} />,
-  } satisfies CustomField<Box>, "background"),
+    render: ({ value, onChange }) => <BoxField label="Storlek" value={value} onChange={onChange} />,
+  } satisfies CustomField<Box>,
 };
 const backgroundDefaults = { bgColor: "", bgImage: "", bgImageEdit: DEFAULT_IMAGE_EDIT, bgBox: DEFAULT_BOX };
 
