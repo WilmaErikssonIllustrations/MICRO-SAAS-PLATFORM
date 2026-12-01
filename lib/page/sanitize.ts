@@ -5,6 +5,7 @@ import { type PageData, pageConfig } from "@/lib/page/config";
 import { type CustomFont, isFontValue, isValidFontName } from "@/lib/page/fonts";
 import { sanitizeBox } from "@/lib/page/box";
 import { sanitizeFormFields } from "@/lib/page/form";
+import { isTemplateImage } from "@/lib/page/template-images";
 import { sanitizeImageEdit } from "@/lib/page/image-edit";
 import { sanitizeSpacing } from "@/lib/page/spacing";
 import { isPageLink } from "@/lib/page/links";
@@ -102,7 +103,8 @@ function sanitizeValue(field: Field, value: unknown, fallback: unknown, budget: 
       return sanitizeContent(value, budget);
     case "custom":
       if (kind === "color") return typeof value === "string" && HEX_COLOR.test(value) ? value : fallback;
-      if (kind === "image") return typeof value === "string" && isStoredImageUrl(value) ? value : "";
+      // Uploads in our bucket, or a photo that came with a template.
+      if (kind === "image") return typeof value === "string" && (isStoredImageUrl(value) || isTemplateImage(value)) ? value : "";
       if (kind === "imageEdit") return sanitizeImageEdit(value);
       if (kind === "typography") return sanitizeTypography(value);
       if (kind === "box") return sanitizeBox(value);

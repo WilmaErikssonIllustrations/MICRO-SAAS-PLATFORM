@@ -2,7 +2,8 @@ import "server-only";
 import { cacheLife, cacheTag, updateTag } from "next/cache";
 import { domainVariants, hostTag, matchHost, suggestSubdomain, websiteHostnames } from "@/lib/domains";
 import type { Prisma } from "@/generated/prisma/client";
-import { type PageData, isEmptyPage, starterPage } from "@/lib/page/config";
+import { type PageData, isEmptyPage } from "@/lib/page/config";
+import { newPageData } from "@/lib/page/templates";
 import type { CustomFont } from "@/lib/page/fonts";
 import { prisma } from "@/lib/prisma";
 
@@ -31,7 +32,8 @@ export async function createWebsiteForUser(user: { id: string; email: string }) 
         userId: user.id,
         subdomain,
         title: "Min hemsida",
-        pages: { create: { slug: "", title: "Startsida", draft: pageToJson(starterPage()) } },
+        // The Startsida template, so the first thing they see looks finished.
+        pages: { create: { slug: "", title: "Startsida", draft: pageToJson(newPageData("home")) } },
       },
     });
   }

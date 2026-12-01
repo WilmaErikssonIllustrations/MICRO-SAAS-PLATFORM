@@ -32,5 +32,7 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // templates/: the template photos in public/, served as they are on
+  // every hostname (lib/page/template-images.ts).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|templates/).*)"],
 };
