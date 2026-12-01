@@ -7,6 +7,7 @@ export const FORM_FIELD_TYPES = {
   tel: "Telefon",
   textarea: "Långt svar",
   checkbox: "Kryssruta",
+  select: "Rullgardinsmeny",
 } as const;
 
 export type FormFieldType = keyof typeof FORM_FIELD_TYPES;
@@ -17,10 +18,33 @@ export type FormField = {
   label: string;
   type: FormFieldType;
   required: boolean;
+  /** Hint shown in an empty field (or as the dropdown's first line); may be "". */
+  placeholder?: string;
+  /** The choices of a dropdown (type "select"). */
+  options?: string[];
 };
 
 export const MAX_FORM_FIELDS = 20;
 const MAX_LABEL = 80;
+const MAX_PLACEHOLDER = 120;
+const MAX_OPTIONS = 30;
+const MAX_OPTION = 80;
+
+/** A new dropdown's choices. */
+export const DEFAULT_SELECT_OPTIONS = ["Alternativ 1", "Alternativ 2", "Alternativ 3"];
+
+/** A dropdown's choices: short, unique and not empty. */
+export function sanitizeOptions(value: unknown): string[] {
+  const options: string[] = [];
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const option = typeof entry === "string" ? entry.trim().slice(0, MAX_OPTION) : "";
+      if (option && !options.includes(option)) options.push(option);
+      if (options.length === MAX_OPTIONS) break;
+    }
+  }
+  return options.length > 0 ? options : DEFAULT_SELECT_OPTIONS;
+}
 /** Longest answer kept, per field type. */
 export const MAX_ANSWER = { short: 300, long: 5_000 } as const;
 
@@ -46,11 +70,16 @@ export function sanitizeFormFields(value: unknown): FormField[] {
   if (!Array.isArray(value)) return DEFAULT_FORM_FIELDS;
   const fields: FormField[] = [];
   for (const entry of value.slice(0, MAX_FORM_FIELDS)) {
-    const { id, label, type, required } = (entry ?? {}) as Partial<Record<keyof FormField, unknown>>;
+    const { id, label, type, required, placeholder, options } = (entry ?? {}) as Partial<Record<keyof FormField, unknown>>;
     if (!isFormFieldType(type)) continue;
     const cleanId = typeof id === "string" && FIELD_ID.test(id) && !fields.some((f) => f.id === id) ? id : newFormFieldId(fields);
     const cleanLabel = typeof label === "string" ? label.trim().slice(0, MAX_LABEL) : "";
-    fields.push({ id: cleanId, label: cleanLabel || FORM_FIELD_TYPES[type], type, required: required === true });
+    const field: FormField = { id: cleanId, label: cleanLabel || FORM_FIELD_TYPES[type], type, required: required === true };
+    if (typeof placeholder === "string" && placeholder.trim() && type !== "checkbox") {
+      field.placeholder = placeholder.trim().slice(0, MAX_PLACEHOLDER);
+    }
+    if (type === "select") field.options = sanitizeOptions(options);
+    fields.push(field);
   }
   return fields;
 }
@@ -76,6 +105,13 @@ export function checkAnswers(
       const checked = raw === true || raw === "on";
       if (field.required && !checked) errors[field.id] = "Kryssa i rutan.";
       answers.push({ label: field.label, value: checked ? "Ja" : "Nej" });
+      continue;
+    }
+    if (field.type === "select") {
+      // Only one of the form's own choices counts as an answer.
+      const choice = typeof raw === "string" && (field.options ?? []).includes(raw) ? raw : "";
+      if (field.required && !choice) errors[field.id] = "Välj ett alternativ.";
+      answers.push({ label: field.label, value: choice });
       continue;
     }
     const max = field.type === "textarea" ? MAX_ANSWER.long : MAX_ANSWER.short;

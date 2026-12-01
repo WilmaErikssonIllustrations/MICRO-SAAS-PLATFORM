@@ -3,6 +3,7 @@
 import { type ReactNode, useState } from "react";
 import {
   DEFAULT_FORM_FIELDS,
+  DEFAULT_SELECT_OPTIONS,
   FORM_FIELD_TYPES,
   type FormField,
   type FormFieldType,
@@ -36,7 +37,8 @@ export function FormFieldsControls({
       {fields.map((field, index) => (
         <div key={field.id} className="grid gap-1.5 rounded-lg border border-zinc-200 p-2">
           <div className="flex items-center gap-0.5">
-            <LabelInput value={field.label} onSave={(label) => label && update(index, { label })} />
+            {/* Keyed by the label, so a name edited on the page itself shows here too. */}
+            <LabelInput key={field.label} value={field.label} onSave={(label) => label && update(index, { label })} />
             <SmallButton label="Flytta upp" disabled={index === 0} onClick={() => move(index, index - 1)}>
               <path d="M12 19V5M6 11l6-6 6 6" />
             </SmallButton>
@@ -58,7 +60,9 @@ export function FormFieldsControls({
                   aria-checked={field.type === type}
                   aria-label={FORM_FIELD_TYPES[type]}
                   title={FORM_FIELD_TYPES[type]}
-                  onClick={() => update(index, { type })}
+                  onClick={() =>
+                    update(index, type === "select" && !field.options ? { type, options: DEFAULT_SELECT_OPTIONS } : { type })
+                  }
                   className={`flex size-7 items-center justify-center rounded-md ${
                     field.type === type ? "bg-violet-100 text-violet-900" : "text-zinc-600 hover:bg-zinc-100"
                   }`}
@@ -83,6 +87,13 @@ export function FormFieldsControls({
               *
             </button>
           </div>
+          {field.type === "select" && (
+            <OptionsInput
+              key={(field.options ?? []).join("\n")}
+              value={field.options ?? DEFAULT_SELECT_OPTIONS}
+              onSave={(options) => update(index, { options })}
+            />
+          )}
         </div>
       ))}
       <button
@@ -120,7 +131,34 @@ const TYPE_ICONS: Record<FormFieldType, ReactNode> = {
       <path d="m8 12 3 3 5-6" />
     </>
   ),
+  // A box with a chevron: a dropdown.
+  select: (
+    <>
+      <rect x="3" y="6" width="18" height="12" rx="2.5" />
+      <path d="m13 11 2.5 2.5L18 11" />
+    </>
+  ),
 };
+
+/** A dropdown's choices, one per line; saved when leaving the box. */
+function OptionsInput({ value, onSave }: { value: string[]; onSave: (options: string[]) => void }) {
+  const [text, setText] = useState(value.join("\n"));
+  return (
+    <label className="grid gap-1 text-xs text-zinc-500">
+      Alternativ (ett per rad)
+      <textarea
+        value={text}
+        rows={Math.min(8, Math.max(3, value.length + 1))}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => {
+          const options = text.split("\n").map((line) => line.trim()).filter(Boolean);
+          if (options.length > 0 && options.join("\n") !== value.join("\n")) onSave(options);
+        }}
+        className="w-full rounded-md border border-zinc-200 bg-transparent px-2 py-1 text-sm text-zinc-800 focus:border-violet-500 focus:outline-none"
+      />
+    </label>
+  );
+}
 
 /** A field's name; saved on Enter or when leaving the box (not per key, to keep undo tidy). */
 function LabelInput({ value, onSave }: { value: string; onSave: (label: string) => void }) {

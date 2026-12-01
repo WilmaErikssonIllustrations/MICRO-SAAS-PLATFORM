@@ -28,6 +28,7 @@ import { ColumnColorsField } from "@/components/page-blocks/column-colors-field"
 import { ColumnWidthsField } from "@/components/page-blocks/column-widths-field";
 import { FontField, FontListField } from "@/components/page-blocks/font-field";
 import { FormBlock, type FormBlockProps } from "@/components/page-blocks/form-block";
+import { EditableFormBlock } from "@/components/page-blocks/form-block-editor";
 import { FormFieldsField } from "@/components/page-blocks/form-fields-field";
 import { ImageEditField } from "@/components/page-blocks/image-edit-field";
 import { ImageField } from "@/components/page-blocks/image-field";
@@ -769,12 +770,12 @@ export const pageConfig: PageConfig = {
       render: ({ puck, id, ...props }) =>
         withBackground(
           props,
-          <FormBlock
-            {...props}
-            formId={id}
-            siteId={(puck.metadata as SiteMetadata).siteId}
-            editing={puck.isEditing}
-          />,
+          // In the editor, field names and hints are edited on the page.
+          puck.isEditing ? (
+            <EditableFormBlock {...props} formId={id} editing />
+          ) : (
+            <FormBlock {...props} formId={id} siteId={(puck.metadata as SiteMetadata).siteId} editing={false} />
+          ),
         ),
     },
     Spacer: {
