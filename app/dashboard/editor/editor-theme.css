@@ -120,6 +120,15 @@ body:has([data-editor-ui]) {
 }
 
 /*
+  Room for the canvas's scrollbar from the start. Puck sizes the page
+  preview to the canvas's width once; when the page grows long enough to
+  scroll, the scrollbar appeared on top of the preview's right edge.
+*/
+[class*="_PuckCanvas_"]:not([class*="_PuckCanvas--fullScreen_"]) {
+  scrollbar-gutter: stable;
+}
+
+/*
   The plus in the left rail takes clicks on the whole item, so
   Puck doesn't open a left panel for it (side-rail.tsx).
 */
