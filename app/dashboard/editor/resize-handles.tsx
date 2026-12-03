@@ -448,7 +448,19 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     sizeElement = own(wrapper, `[data-part="${CSS.escape(part)}"]`);
     const parent = sizeElement?.parentElement ?? null;
     room = contentWidth(parent) ?? anchor.width;
-    if (sizeElement && parent) {
+    // A form's fields and button may grow past the form's box: the form
+    // widens with them (form-block.tsx), up to the room the form has.
+    if (type === "Form" && content && sizeElement && content.parentElement) {
+      room = Math.max(room, contentWidth(content.parentElement) ?? room);
+      // It grows on both sides when it fills a centered form (the form grows centered).
+      const self = sizeElement.getBoundingClientRect();
+      const form = content.getBoundingClientRect();
+      const around = content.parentElement.getBoundingClientRect();
+      centered =
+        self.width >= form.width - 2 &&
+        form.width < room - 2 &&
+        Math.abs(form.left + form.right - around.left - around.right) < 2;
+    } else if (sizeElement && parent) {
       // Centered in its room: then a side drag moves both of its sides.
       const self = sizeElement.getBoundingClientRect();
       const around = parent.getBoundingClientRect();

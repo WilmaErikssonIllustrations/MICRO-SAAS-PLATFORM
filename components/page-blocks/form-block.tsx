@@ -16,6 +16,8 @@ import { partSpacingStyle, type Spacing } from "@/lib/page/spacing";
 
 const ALIGN = { left: "mr-auto", center: "mx-auto", right: "ml-auto" } as const;
 const WIDTH = { narrow: "max-w-md", wide: "max-w-2xl" } as const;
+/** The same widths in px (28rem, 42rem). */
+const WIDTH_PX = { narrow: 448, wide: 672 } as const;
 
 export type FormBlockProps = {
   formName: string;
@@ -68,6 +70,14 @@ export function FormBlock({
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const accent = buttonColor || "#18181b";
+  // A field or the button made wider than the form widens the form with it
+  // (still never wider than the page allows).
+  const widest = Math.max(submitWidth || 0, ...fields.map((field) => field.width ?? 0));
+  const columnWidth = WIDTH_PX[width] ?? WIDTH_PX.narrow;
+  const grown = widest > columnWidth;
+  const boxStyle: CSSProperties | undefined = grown ? { maxWidth: widest } : undefined;
+  // Then the other fields keep the form's width, lined up like the form.
+  const column: Column | undefined = grown ? { width: columnWidth, justify: JUSTIFY[align] ?? "start" } : undefined;
   const buttonStyle: CSSProperties = {
     background: accent,
     color: buttonTextColor || getContrastText(accent),
@@ -104,7 +114,7 @@ export function FormBlock({
 
   return (
     <div data-block className="px-6 py-8" style={{ fontFamily: fontFamily(font) }}>
-      <div data-resize-box className={`w-full ${WIDTH[width] ?? WIDTH.narrow} ${ALIGN[align] ?? ALIGN.left}`}>
+      <div data-resize-box style={boxStyle} className={`w-full ${WIDTH[width] ?? WIDTH.narrow} ${ALIGN[align] ?? ALIGN.left}`}>
         {status.kind === "sent" ? (
           <p role="status" className="rounded-xl bg-green-50 px-4 py-6 text-center font-medium text-green-800">
             {successMessage || "Tack! Ditt svar är skickat."}
@@ -119,6 +129,7 @@ export function FormBlock({
                 editing={editing}
                 onEdit={onEditField && ((patch) => onEditField(index, patch))}
                 register={registerEditable}
+                column={column}
               />
             ))}
             {/* A trap for bots: hidden from people and screen readers. */}
@@ -135,7 +146,7 @@ export function FormBlock({
                 {status.message}
               </p>
             )}
-            <div>
+            <div style={column && columnStyle(column, submitWidth)}>
               {editing ? (
                 // A span in the editor: the text is edited in place, and a real
                 // button would take the click.
@@ -165,12 +176,24 @@ type EditField = (patch: Partial<FormField>) => void;
 /** A ref callback; the cleanup it returns runs when the element goes away. */
 export type RegisterEditable = (element: HTMLElement | null) => void | (() => void);
 
+const JUSTIFY = { left: "start", center: "center", right: "end" } as const;
+
+/** The form's own width, for fields when one field made the form wider. */
+type Column = { width: number; justify: CSSProperties["justifySelf"] };
+
+/** A field (or the button's row) in a widened form: its own width, or the form's. */
+const columnStyle = (column: Column, ownWidth: number | undefined): CSSProperties => ({
+  justifySelf: column.justify,
+  ...(ownWidth ? {} : { width: "100%", maxWidth: column.width }),
+});
+
 function FormInput({
   field,
   error,
   editing,
   onEdit,
   register,
+  column,
 }: {
   field: FormField;
   error?: string;
@@ -178,6 +201,8 @@ function FormInput({
   /** In the editor: the field's texts are edited right on the page. */
   onEdit?: EditField;
   register?: RegisterEditable;
+  /** Set when another field made the form wider than its width. */
+  column?: Column;
 }) {
   const id = `form-${field.id}`;
   const box =
@@ -191,7 +216,11 @@ function FormInput({
   // The field's own width and space (the handles), and its box's height.
   const partProps = {
     "data-part": `${FORM_FIELD_PART}${field.id}`,
-    style: { ...(field.width ? { width: field.width, maxWidth: "100%" } : {}), ...partSpacingStyle(field.spacing, 0) },
+    style: {
+      ...(column && columnStyle(column, field.width)),
+      ...(field.width ? { width: field.width, maxWidth: "100%" } : {}),
+      ...partSpacingStyle(field.spacing, 0),
+    },
   };
   const controlStyle: CSSProperties | undefined = field.height ? { height: field.height, minHeight: 0 } : undefined;
   const label = onEdit ? (
