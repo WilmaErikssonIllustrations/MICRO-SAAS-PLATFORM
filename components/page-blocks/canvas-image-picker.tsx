@@ -45,7 +45,13 @@ export function CanvasImagePicker({
     "rounded-full bg-white/95 px-4 py-2 text-sm font-semibold text-zinc-900 shadow-lg ring-1 ring-black/10 backdrop-blur transition hover:bg-white disabled:opacity-60";
 
   return (
-    <div ref={containerRef} className="flex flex-wrap items-center gap-2">
+    <div
+      ref={containerRef}
+      // Puck outlines what it lets take clicks with dashes on hover; the
+      // buttons show they are buttons already. Inline, so it beats Puck's rule.
+      style={{ outline: "none" }}
+      className="flex flex-wrap items-center gap-2"
+    >
       <button
         type="button"
         className={buttonClass}
