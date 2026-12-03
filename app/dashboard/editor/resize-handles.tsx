@@ -283,10 +283,10 @@ const SIZE_TITLES: Record<Edge, string> = {
 };
 
 const SPACE_TITLES: Record<SpacingSide, string> = {
-  top: "Avstånd: dra nedåt för mer luft ovanför",
-  bottom: "Avstånd: dra nedåt för mer luft under",
-  left: "Avstånd: dra åt höger för mer luft till vänster",
-  right: "Avstånd: dra åt vänster för mer luft till höger",
+  top: "Avstånd: dra uppåt för mer luft ovanför, nedåt för mindre",
+  bottom: "Avstånd: dra nedåt för mer luft under, uppåt för mindre",
+  left: "Avstånd: dra åt vänster för mer luft till vänster, åt höger för mindre",
+  right: "Avstånd: dra åt höger för mer luft till höger, åt vänster för mindre",
 };
 
 /** A part with its space (margins) around it. */
@@ -553,11 +553,11 @@ function dragResult(
   props: Record<string, unknown>,
 ): { patch: Record<string, unknown>; readout: string } {
   if (handle.kind === "space") {
-    // Down is more space above and below (the block's top edge follows the
-    // pointer; below, the next block is pulled down). On the sides, pushing
-    // in toward the middle is more space.
+    // Away from the block is more space, toward it less, on every side
+    // (like the size badges): up above, down below, out to the sides.
+    // Only along the badge's own direction.
     const spacing = withSpacingDefaults(part ? part.spacing : (props.spacing as Partial<Spacing> | undefined));
-    const change = { top: dy, bottom: dy, left: dx, right: -dx }[handle.side];
+    const change = outward(handle.side, dx, dy);
     const amount = clampSpacing(spacing[handle.side] + change);
     const next = { ...spacing, [handle.side]: amount };
     const names = { top: "Ovanför", bottom: "Under", left: "Vänster", right: "Höger" };
