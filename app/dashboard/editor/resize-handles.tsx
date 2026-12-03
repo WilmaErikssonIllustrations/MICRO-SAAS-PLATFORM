@@ -9,6 +9,7 @@ import { updateBlockProps } from "@/components/page-blocks/update-block";
 import { withBoxDefaults } from "@/lib/page/box";
 import type { PageConfig } from "@/lib/page/config";
 import { clampSpacing, type Spacing, type SpacingSide, withSpacingDefaults } from "@/lib/page/spacing";
+import { useActivePart } from "./active-part";
 
 const usePuck = createUsePuck<PageConfig>();
 
@@ -22,17 +23,24 @@ const usePuck = createUsePuck<PageConfig>();
 //       image  - Bild: its width; top/bottom scale it, keeping its shape
 //       spacer - Mellanrum: its height (top/bottom), its box's width
 //       hero   - Hero: its height (top/bottom); it is always full width
+//       button - Knapp: the button itself, its width and height
 //       box    - every other block: the box it is drawn in (bgBox), its
 //                width (left/right) and minimum height (top/bottom)
 //
+// A clicked part of a block (the Hero's title, subtitle or button, see
+// active-part.ts) gets the handles instead: its own width (and the
+// button's height), and its own space (props `<part>Width`, `<part>Spacing`).
 // Kolumner also gets a grip on each divider for the columns' widths.
 // Blocks mark elements for this: `data-anchor` (holds the space, see
 // lib/page/config.tsx), `data-resize-box` (the content), `data-box` (the
 // background box) and `data-resize-height` (the Hero's height).
 
-type SizeKind = "image" | "spacer" | "hero" | "box";
+type SizeKind = "image" | "spacer" | "hero" | "button" | "box";
 
-const SIZE_KINDS: Partial<Record<string, SizeKind>> = { Image: "image", Spacer: "spacer", Hero: "hero" };
+const SIZE_KINDS: Partial<Record<string, SizeKind>> = { Image: "image", Spacer: "spacer", Hero: "hero", Button: "button" };
+
+/** What a drag changes: the whole block, or one part of it (e.g. the Hero's "cta"). */
+type Target = { sizeKind: SizeKind; part: string | null };
 
 type Edge = "top" | "bottom" | "left" | "right";
 
@@ -68,7 +76,12 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
   const selected = usePuck((s) => s.selectedItem);
   const id = selected?.props.id as string | undefined;
   const type = selected?.type;
-  const sizeKind: SizeKind = (type && SIZE_KINDS[type]) || "box";
+  const active = useActivePart();
+  const fields = type ? getPuck().config.components[type]?.fields : undefined;
+  // A clicked part with settings of its own for space (the Hero's parts).
+  const part = active && active.id === id && fields?.[`${active.part}Spacing`] ? active.part : null;
+  const sizeKind: SizeKind = part === "cta" ? "button" : (type && SIZE_KINDS[type]) || "box";
+  const target: Target = { sizeKind, part };
   const [box, setBox] = useState<Box | null>(null);
   const [readout, setReadout] = useState<string | null>(null);
 
@@ -79,13 +92,13 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
     if (!doc || !win || !id || !type) return;
     let frame = 0;
     const tick = () => {
-      const next = measure(doc, id, type, sizeKind);
+      const next = measure(doc, id, type, sizeKind, part);
       setBox((prev) => (sameBox(prev, next) ? prev : next));
       frame = win.requestAnimationFrame(tick);
     };
     frame = win.requestAnimationFrame(tick);
     return () => win.cancelAnimationFrame(frame);
-  }, [doc, id, type, sizeKind]);
+  }, [doc, id, type, sizeKind, part]);
 
   if (!doc) return null;
   const visible = box && box.id === id;
@@ -108,7 +121,7 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
 
     // In-between steps skip the undo history; the last one is recorded.
     const onMove = (move: PointerEvent) => {
-      const result = dragResult(handle, sizeKind, move.clientX - startX, move.clientY - startY, start, props);
+      const result = dragResult(handle, target, move.clientX - startX, move.clientY - startY, start, props);
       patch = result.patch;
       setReadout(result.readout);
       frame ||= win.requestAnimationFrame(() => {
@@ -135,9 +148,18 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
     onClick: (event) => event.stopPropagation(),
   });
 
-  const spacing = withSpacingDefaults((selected?.props as { spacing?: Partial<Spacing> } | undefined)?.spacing);
-  // The Hero is always full width: no size badges on its sides.
-  const sizeEdges: Edge[] = sizeKind === "hero" ? ["top", "bottom"] : ["top", "bottom", "left", "right"];
+  const props = (selected?.props ?? {}) as Record<string, unknown>;
+  const spacing = withSpacingDefaults(props[part ? `${part}Spacing` : "spacing"] as Partial<Spacing> | undefined);
+  // The Hero is always full width; a text part only has a width.
+  const sizeEdges: Edge[] = part
+    ? part === "cta"
+      ? ["top", "bottom", "left", "right"]
+      : ["left", "right"]
+    : sizeKind === "hero"
+      ? ["top", "bottom"]
+      : ["top", "bottom", "left", "right"];
+  // A part's space is its margins: around the part, not inside an anchor.
+  const anchor = box ? (part ? outsetBy(box.size, spacing) : box.anchor) : null;
 
   // Badges stay fully inside the page, also on blocks that reach its edges.
   const pageWidth = doc.documentElement.clientWidth;
@@ -149,7 +171,7 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
   return createPortal(
     // Outside the blocks, so Puck's block dragging doesn't see these
     // pointer events; startDrag stops them from going further.
-    <div style={{ position: "absolute", left: 0, top: 0, zIndex: 2147483000 }}>
+    <div data-editor-handles style={{ position: "absolute", left: 0, top: 0, zIndex: 2147483000 }}>
       {visible && (
         <>
           <div
@@ -157,7 +179,7 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
             className="pointer-events-none absolute border border-dashed border-violet-500/70"
             style={{ left: box.size.left, top: box.size.top, width: box.size.width, height: box.size.height }}
           />
-          <SpaceZones anchor={box.anchor} spacing={spacing} dragging={!!readout} />
+          <SpaceZones anchor={anchor!} spacing={spacing} dragging={!!readout} />
           {sizeEdges.map((edge) => (
             <Badge
               key={`size-${edge}`}
@@ -171,7 +193,7 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
             <Badge
               key={`space-${side}`}
               // Beside the size badge on the same side, at the space's inner edge.
-              {...inside(edgePoint(insetBy(box.anchor, spacing), side, 30))}
+              {...inside(edgePoint(insetBy(anchor!, spacing), side, 30))}
               edge={side}
               variant="space"
               {...handleProps({ kind: "space", side }, SPACE_TITLES[side])}
@@ -188,7 +210,7 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
           {readout && (
             <span
               className="pointer-events-none absolute -translate-x-1/2 rounded-md bg-zinc-950 px-2 py-1 text-xs font-semibold whitespace-nowrap text-white shadow"
-              style={{ left: box.size.left + box.size.width / 2, top: Math.max(0, box.anchor.top - 30) }}
+              style={{ left: box.size.left + box.size.width / 2, top: Math.max(0, anchor!.top - 30) }}
             >
               {readout}
             </span>
@@ -213,6 +235,17 @@ const SPACE_TITLES: Record<SpacingSide, string> = {
   left: "Avstånd: dra åt höger för mer luft till vänster",
   right: "Avstånd: dra åt vänster för mer luft till höger",
 };
+
+/** A part with its space (margins) around it. */
+function outsetBy(rect: Rect, spacing: Spacing): Rect {
+  return {
+    left: rect.left - spacing.left,
+    top: rect.top - spacing.top,
+    width: rect.width + spacing.left + spacing.right,
+    height: rect.height + spacing.top + spacing.bottom,
+    room: rect.room,
+  };
+}
 
 /** The anchor without its space: where the block itself starts. */
 function insetBy(anchor: Rect, spacing: Spacing): Rect {
@@ -344,7 +377,7 @@ function toRect(element: Element, win: Window, room?: number): Rect {
   };
 }
 
-function measure(doc: Document, id: string, type: string, sizeKind: SizeKind): Box | null {
+function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, part: string | null): Box | null {
   const win = doc.defaultView;
   const wrapper = doc.querySelector(`[data-puck-component="${CSS.escape(id)}"]`);
   if (!win || !wrapper) return null;
@@ -356,7 +389,10 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind): B
   // What the size badges resize.
   let sizeElement: Element | null;
   let room = anchor.width;
-  if (sizeKind === "image" || sizeKind === "spacer") {
+  if (part) {
+    sizeElement = own(wrapper, `[data-part="${CSS.escape(part)}"]`);
+    room = contentWidth(sizeElement?.parentElement ?? null) ?? anchor.width;
+  } else if (sizeKind === "image" || sizeKind === "spacer" || sizeKind === "button") {
     sizeElement = content;
     room = contentWidth(content?.parentElement ?? null) ?? anchor.width;
   } else if (sizeKind === "hero") {
@@ -430,7 +466,7 @@ const outward = (edge: Edge, dx: number, dy: number) =>
 /** The props a drag by (dx, dy) leads to, and a label to show meanwhile. */
 function dragResult(
   handle: Handle,
-  sizeKind: SizeKind,
+  { sizeKind, part }: Target,
   dx: number,
   dy: number,
   start: Box,
@@ -440,11 +476,12 @@ function dragResult(
     // Down is more space above and below (the block's top edge follows the
     // pointer; below, the next block is pulled down). On the sides, pushing
     // in toward the middle is more space.
-    const spacing = withSpacingDefaults(props.spacing as Partial<Spacing> | undefined);
+    const prop = part ? `${part}Spacing` : "spacing";
+    const spacing = withSpacingDefaults(props[prop] as Partial<Spacing> | undefined);
     const change = { top: dy, bottom: dy, left: dx, right: -dx }[handle.side];
     const amount = clampSpacing(spacing[handle.side] + change);
     const names = { top: "Ovanför", bottom: "Under", left: "Vänster", right: "Höger" };
-    return { patch: { spacing: { ...spacing, [handle.side]: amount } }, readout: `${names[handle.side]}: ${amount} px` };
+    return { patch: { [prop]: { ...spacing, [handle.side]: amount } }, readout: `${names[handle.side]}: ${amount} px` };
   }
 
   if (handle.kind === "divider") {
@@ -481,6 +518,20 @@ function dragResult(
       return { patch: { widthPx: share }, readout: `${share} %` };
     }
     return { patch: { widthPx: fills ? 0 : Math.round(width) }, readout: fills ? "Fyller bredden" : `${Math.round(width)} px` };
+  }
+
+  // A button (Knapp, or the Hero's), or a text part's width. Centered ones
+  // grow on both sides, so twice the pointer distance.
+  if (sizeKind === "button" || part) {
+    const align = (part && props[`${part}Align`]) || props.align;
+    const factor = align === "center" ? 2 : 1;
+    const [widthProp, heightProp] = part ? [`${part}Width`, `${part}Height`] : ["buttonWidth", "buttonHeight"];
+    if (horizontal) {
+      const width = Math.round(clamp(size.width + factor * grow, 40, size.room));
+      return { patch: { [widthProp]: width }, readout: `Bredd ${width} px` };
+    }
+    const height = Math.round(clamp(size.height + grow, 24, 200));
+    return { patch: { [heightProp]: height }, readout: `Höjd ${height} px` };
   }
 
   if (sizeKind === "spacer" && !horizontal) {

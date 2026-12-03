@@ -73,6 +73,8 @@ export function PartTracker({ doc }: { doc?: Document }) {
   useEffect(() => {
     if (!doc) return;
     const onClick = (event: Event) => {
+      // Dragging a handle on the part (resize-handles.tsx) keeps it chosen.
+      if ((event.target as Element | null)?.closest?.("[data-editor-handles]")) return;
       const { id, part } = partAt(event.target as Element | null);
       setActivePart(id && part ? { id, part } : null);
     };

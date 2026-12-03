@@ -257,6 +257,31 @@ function fontField(label: string) {
 }
 
 /**
+ * A size in pixels set with the handles on the page (0 is automatic),
+ * optionally on one part of a block (`part`, see the Hero).
+ */
+function sizeField(label: string, max: number, part?: string, menuLabel?: string) {
+  return {
+    type: "number",
+    label: `${label} (0 = automatisk)`,
+    min: 0,
+    max,
+    step: 1,
+    metadata: { ...(part && { part }), ...(menuLabel && { menuLabel }) },
+  } as const;
+}
+
+/** Space around one part of a block (the Hero's title, subtitle, button). */
+function partSpacingField(part: string) {
+  return {
+    type: "custom",
+    label: "Avstånd",
+    metadata: { kind: "spacing", part },
+    render: ({ value, onChange }) => <SpacingField label="Avstånd" value={value} onChange={onChange} />,
+  } satisfies CustomField<Spacing>;
+}
+
+/**
  * The block's name in the Lager panel; empty means the block type's name.
  * Hidden in the side panel: it's renamed in the Lager panel or the menu.
  */
@@ -378,6 +403,8 @@ export const pageConfig: PageConfig = {
         titleEffect: onPart(textEffectField, "title"),
         titleAlign: partAlignField("Rubrikens justering", "title"),
         titleColor: { ...colorField("Rubrikens färg"), metadata: { kind: "color", part: "title", menuLabel: "Färg" } },
+        titleWidth: sizeField("Rubrikens bredd", 1600, "title", "Bredd"),
+        titleSpacing: partSpacingField("title"),
         subtitle: { type: "textarea", label: "Underrubrik", contentEditable: true, metadata: { part: "subtitle" } },
         subtitleFont: onPart(fontField("Underrubrikens typsnitt"), "subtitle", "Typsnitt"),
         subtitleTypography: onPart(typographyField(20), "subtitle"),
@@ -388,6 +415,8 @@ export const pageConfig: PageConfig = {
           ...colorField("Underrubrikens färg"),
           metadata: { kind: "color", part: "subtitle", menuLabel: "Färg" },
         },
+        subtitleWidth: sizeField("Underrubrikens bredd", 1600, "subtitle", "Bredd"),
+        subtitleSpacing: partSpacingField("subtitle"),
         ctaText: { type: "text", label: "Knapptext", contentEditable: true, metadata: { part: "cta" } },
         ctaFont: onPart(fontField("Knappens typsnitt"), "cta", "Typsnitt"),
         ctaTypography: onPart(typographyField(16), "cta"),
@@ -400,6 +429,9 @@ export const pageConfig: PageConfig = {
           ...colorField("Knappens textfärg"),
           metadata: { kind: "color", part: "cta", menuLabel: "Textfärg" },
         },
+        ctaWidth: sizeField("Knappens bredd", 800, "cta", "Bredd"),
+        ctaHeight: sizeField("Knappens höjd", 200, "cta", "Höjd"),
+        ctaSpacing: partSpacingField("cta"),
         background: {
           metadata: { group: "heroBackground" },
           type: "radio",
@@ -457,6 +489,13 @@ export const pageConfig: PageConfig = {
         titleEffect: "",
         subtitleEffect: "",
         ctaEffect: "",
+        titleWidth: 0,
+        subtitleWidth: 0,
+        ctaWidth: 0,
+        ctaHeight: 0,
+        titleSpacing: DEFAULT_SPACING,
+        subtitleSpacing: DEFAULT_SPACING,
+        ctaSpacing: DEFAULT_SPACING,
       },
       render: ({ puck, ...props }) => (
         <Hero
@@ -626,6 +665,8 @@ export const pageConfig: PageConfig = {
         align: alignField,
         color: colorField("Knappfärg"),
         textColor: colorField("Textfärg"),
+        buttonWidth: sizeField("Bredd", 800),
+        buttonHeight: sizeField("Höjd", 200),
         font: fontField("Typsnitt"),
         typography: typographyField(16),
         textStyle: textStyleField(true),
@@ -637,6 +678,8 @@ export const pageConfig: PageConfig = {
         layerName: "",
         label: "Läs mer",
         href: "#",
+        buttonWidth: 0,
+        buttonHeight: 0,
         variant: "filled",
         align: "left",
         color: "",

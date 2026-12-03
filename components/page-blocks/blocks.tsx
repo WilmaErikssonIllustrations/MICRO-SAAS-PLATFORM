@@ -3,7 +3,7 @@ import { getContrastText } from "@/lib/color";
 import { type Box, boxRowStyle, boxStyle, cssHeight, type HeightUnit, isDefaultBox } from "@/lib/page/box";
 import { type CustomFont, fontCss, fontFamily } from "@/lib/page/fonts";
 import { DEVICE_IMAGE_CSS, type ImageEdit, imageEditStyle, imageFrameStyle } from "@/lib/page/image-edit";
-import { SPACING_CSS } from "@/lib/page/spacing";
+import { SPACING_CSS, type Spacing, withSpacingDefaults } from "@/lib/page/spacing";
 import { type TextEffect, textEffectCss } from "@/lib/page/text-effect";
 import { type TextStyle, textStyleCss } from "@/lib/page/text-style";
 import { type Typography, typographyVars } from "@/lib/page/typography";
@@ -205,7 +205,38 @@ export type HeroProps = {
   titleEffect: TextEffect;
   subtitleEffect: TextEffect;
   ctaEffect: TextEffect;
+  /**
+   * Size and space of each part, set with the handles on the part in the
+   * editor; 0 is automatic. Missing on older pages (handled).
+   */
+  titleWidth: number;
+  subtitleWidth: number;
+  ctaWidth: number;
+  ctaHeight: number;
+  titleSpacing: Spacing;
+  subtitleSpacing: Spacing;
+  ctaSpacing: Spacing;
 };
+
+/**
+ * A part's own space (Avstånd), as margins added to the space it has by
+ * design above it (`baseTop`, px). Nothing set leaves the design alone.
+ */
+function partSpacingStyle(spacing: Partial<Spacing> | undefined, baseTop: number): CSSProperties {
+  if (!spacing) return {};
+  const { top, bottom, left, right } = withSpacingDefaults(spacing);
+  if (!top && !bottom && !left && !right) return {};
+  return {
+    marginTop: baseTop + top,
+    marginBottom: bottom || undefined,
+    marginLeft: left || undefined,
+    marginRight: right || undefined,
+  };
+}
+
+/** A text part's chosen width (0 is automatic), never wider than its room. */
+const partWidthStyle = (width: number | undefined): CSSProperties =>
+  width ? { width, maxWidth: "100%" } : {};
 
 /** Inline styles for one text part of the hero: its font, size, B/I/U and effect. */
 function partStyle(
@@ -320,6 +351,13 @@ export function Hero({
   titleEffect,
   subtitleEffect,
   ctaEffect,
+  titleWidth,
+  subtitleWidth,
+  ctaWidth,
+  ctaHeight,
+  titleSpacing,
+  subtitleSpacing,
+  ctaSpacing,
   imageControls,
 }: HeroProps & ImageControls) {
   const tint = heroOverlay[overlay] ?? "";
@@ -394,7 +432,12 @@ export function Hero({
         <h1
           data-resize-box
           data-part="title"
-          style={{ color: titleColor || undefined, ...partStyle(titleFont, titleTypography, titleStyle, titleEffect) }}
+          style={{
+            color: titleColor || undefined,
+            ...partStyle(titleFont, titleTypography, titleStyle, titleEffect),
+            ...partWidthStyle(titleWidth),
+            ...partSpacingStyle(titleSpacing, 0),
+          }}
           className={`${selfAlignClass[titleAlign ?? ""]} max-w-3xl text-[length:calc(2.25rem*var(--fs,1))] leading-(--lh,1.11) font-bold tracking-(--ls,-0.025em) text-balance sm:text-[length:calc(3.75rem*var(--fs,1))] sm:leading-(--lh,1)`}
         >
           {title}
@@ -402,7 +445,13 @@ export function Hero({
         {subtitle && (
           <p
             data-part="subtitle"
-            style={{ color: subtitleColor || undefined, ...partStyle(subtitleFont, subtitleTypography, subtitleStyle, subtitleEffect) }}
+            style={{
+              color: subtitleColor || undefined,
+              ...partStyle(subtitleFont, subtitleTypography, subtitleStyle, subtitleEffect),
+              ...partWidthStyle(subtitleWidth),
+              // mt-6: 24 px above it by design.
+              ...partSpacingStyle(subtitleSpacing, 24),
+            }}
             className={`${selfAlignClass[subtitleAlign ?? ""]} mt-6 max-w-2xl text-[length:calc(1.125rem*var(--fs,1))] leading-(--lh,1.56) tracking-(--ls,normal) text-pretty opacity-90 sm:text-[length:calc(1.25rem*var(--fs,1))] sm:leading-(--lh,1.4)`}
           >
             {subtitle}
@@ -417,7 +466,9 @@ export function Hero({
             color={buttonColor}
             textColor={buttonTextColor}
             part="cta"
-            style={partStyle(ctaFont, ctaTypography, ctaStyle, ctaEffect)}
+            size={{ width: ctaWidth, height: ctaHeight }}
+            // mt-10: 40 px above it by design.
+            style={{ ...partStyle(ctaFont, ctaTypography, ctaStyle, ctaEffect), ...partSpacingStyle(ctaSpacing, 40) }}
             className={`mt-10 ${selfAlignClass[ctaAlign ?? ""]}`}
           >
             {ctaText}
@@ -529,6 +580,9 @@ export type ButtonProps = {
   /** Missing on pages saved before it existed (handled). */
   textStyle: TextStyle;
   effect: TextEffect;
+  /** The button's own size in px, set with its handles; 0 is automatic. Missing on older pages. */
+  buttonWidth?: number;
+  buttonHeight?: number;
 };
 
 export function Button({
@@ -542,6 +596,8 @@ export function Button({
   typography,
   textStyle,
   effect,
+  buttonWidth,
+  buttonHeight,
 }: ButtonProps) {
   if (!label) return null;
   const { style: fontStyle, ...fontAttrs } = fontProps(font);
@@ -561,6 +617,7 @@ export function Button({
         color={color}
         textColor={textColor}
         style={{ ...textStyleCss(textStyle), ...textEffectCss(effect) }}
+        size={{ width: buttonWidth, height: buttonHeight }}
         resizeBox
       >
         {label}
@@ -582,10 +639,13 @@ function ButtonLink({
   textColor,
   resizeBox,
   part,
+  size,
   style,
   className = "",
   children,
 }: {
+  /** A chosen size in px (0 or missing is automatic); the text stays centered. */
+  size?: { width?: number; height?: number };
   href: string;
   variant: keyof typeof buttonVariant;
   /** Button color and text color; empty or missing means the defaults. */
@@ -605,8 +665,14 @@ function ButtonLink({
       data-part={part}
       href={href}
       rel="noopener noreferrer"
-      style={{ ...accentStyle(color), color: textColor || undefined, ...style }}
-      className={`${className} inline-flex items-center rounded-full px-8 py-3 text-[length:calc(1rem*var(--fs,1))] leading-(--lh,1.5) font-semibold tracking-(--ls,normal) shadow-sm transition-transform hover:scale-105 ${buttonVariant[variant]}`}
+      style={{
+        ...accentStyle(color),
+        color: textColor || undefined,
+        ...(size?.width ? { minWidth: size.width, maxWidth: "100%" } : {}),
+        ...(size?.height ? { minHeight: size.height } : {}),
+        ...style,
+      }}
+      className={`${className} inline-flex items-center justify-center text-center rounded-full px-8 py-3 text-[length:calc(1rem*var(--fs,1))] leading-(--lh,1.5) font-semibold tracking-(--ls,normal) shadow-sm transition-transform hover:scale-105 ${buttonVariant[variant]}`}
     >
       {children}
     </a>
