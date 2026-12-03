@@ -9,6 +9,7 @@ import { updateBlockProps } from "@/components/page-blocks/update-block";
 import { withBoxDefaults } from "@/lib/page/box";
 import type { PageConfig } from "@/lib/page/config";
 import { FIELD_SIZE, FORM_FIELD_PART, type FormField } from "@/lib/page/form";
+import { TYPOGRAPHY_RANGES, type Typography, withTypographyDefaults } from "@/lib/page/typography";
 import { clampSpacing, type Spacing, type SpacingSide, withSpacingDefaults } from "@/lib/page/spacing";
 import { useActivePart } from "./active-part";
 
@@ -22,6 +23,8 @@ const usePuck = createUsePuck<PageConfig>();
 //   Storlek (one filled badge, SIZE_ICON, in the top right corner) - the
 //     size of the block itself, scaled as a whole (keeping its shape):
 //     out for bigger, in for smaller. What that is depends on the block:
+//       text   - Rubrik, Text and the Hero's title/subtitle: the text
+//                size (Textstil), and a width set on the part
 //       image  - Bild: its width, keeping its shape
 //       spacer - Mellanrum: its height, its box's width
 //       hero   - Hero: its height; it is always full width
@@ -39,9 +42,16 @@ const usePuck = createUsePuck<PageConfig>();
 // lib/page/config.tsx), `data-resize-box` (the content), `data-box` (the
 // background box) and `data-resize-height` (the Hero's height).
 
-type SizeKind = "image" | "spacer" | "hero" | "button" | "box";
+type SizeKind = "image" | "spacer" | "hero" | "button" | "text" | "box";
 
-const SIZE_KINDS: Partial<Record<string, SizeKind>> = { Image: "image", Spacer: "spacer", Hero: "hero", Button: "button" };
+const SIZE_KINDS: Partial<Record<string, SizeKind>> = {
+  Image: "image",
+  Spacer: "spacer",
+  Hero: "hero",
+  Button: "button",
+  Heading: "text",
+  Text: "text",
+};
 
 /** What a drag changes: the whole block, or one part of it (e.g. the Hero's "cta"). */
 type Target = { sizeKind: SizeKind; part: PartModel | null };
@@ -138,7 +148,12 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
   // A clicked part with settings of its own (the Hero's parts, a form's fields and button).
   const model = active && active.id === id ? partModel(props, active.part, fields) : null;
   const part = model?.name ?? null;
-  const sizeKind: SizeKind = part && BUTTON_PARTS.has(part) ? "button" : (type && SIZE_KINDS[type]) || "box";
+  const sizeKind: SizeKind =
+    part && BUTTON_PARTS.has(part)
+      ? "button"
+      : part && fields && Object.hasOwn(fields, `${part}Typography`)
+        ? "text"
+        : (type && SIZE_KINDS[type]) || "box";
   const [box, setBox] = useState<Box | null>(null);
   const [readout, setReadout] = useState<string | null>(null);
 
@@ -279,6 +294,7 @@ const SIZE_TITLE: Record<string, string> = {
 
 /** What the size badge changes: the Hero only its height, a text part only its width. */
 function sizeAxes({ sizeKind, part }: Target) {
+  if (sizeKind === "text") return { width: true, height: true };
   if (part) return { width: true, height: part.hasHeight };
   if (sizeKind === "hero") return { width: false, height: true };
   return { width: true, height: true };
@@ -489,6 +505,9 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     }
     const control = sizeElement?.querySelector("[data-part-control]");
     if (control) controlHeight = Math.round(control.getBoundingClientRect().height);
+  } else if (sizeKind === "text") {
+    sizeElement = content;
+    room = contentWidth(content?.parentElement ?? null) ?? anchor.width;
   } else if (sizeKind === "image" || sizeKind === "spacer" || sizeKind === "button") {
     sizeElement = content;
     room = contentWidth(content?.parentElement ?? null) ?? anchor.width;
@@ -499,7 +518,13 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     sizeElement = own(wrapper, "[data-box]") ?? anchorElement.firstElementChild;
     room = contentWidth(anchorElement) ?? anchor.width;
   }
-  const size = sizeElement ? toRect(sizeElement, win, room) : anchor;
+  // A text's own extent, not its (often full-width) element: the badge sits at its corner.
+  const size = sizeElement ? (sizeKind === "text" ? textRect(sizeElement, win, room) : toRect(sizeElement, win, room)) : anchor;
+  if (sizeKind === "text" && sizeElement) {
+    // Centered text grows on both sides.
+    const whole = toRect(sizeElement, win);
+    centered = size.width < whole.width - 2 && Math.abs(size.left * 2 + size.width - whole.left * 2 - whole.width) < 2;
+  }
 
   const heightElement = sizeKind === "hero" ? own(wrapper, "[data-resize-height]") : null;
   const dividers: number[] = [];
@@ -524,6 +549,15 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     centered,
     controlHeight,
   };
+}
+
+/** The rectangle the text inside `element` covers. */
+function textRect(element: Element, win: Window, room: number): Rect {
+  const range = element.ownerDocument.createRange();
+  range.selectNodeContents(element);
+  const rect = range.getBoundingClientRect();
+  if (!rect.width || !rect.height) return toRect(element, win, room);
+  return { left: rect.left + win.scrollX, top: rect.top + win.scrollY, width: rect.width, height: rect.height, room };
 }
 
 /** Width available inside an element (without its padding). */
@@ -607,6 +641,7 @@ function dragResult(
   // more. Turned into the same width and height changes as dragging its
   // right and top edges by that much (see sizeAxes for what changes).
   const target = { sizeKind, part };
+  if (sizeKind === "text") return textScale(target, dx, dy, start, props);
   const axes = sizeAxes(target);
   const factor = widthFactor(target, start, props);
   const width = Math.max(1, start.size.width);
@@ -634,6 +669,35 @@ function dragResult(
     readouts.push(result.readout);
   }
   return { patch, readout: readouts.join(" · ") };
+}
+
+/**
+ * The corner badge on a text: scales the text (its Textstil size), out
+ * (right or up) for bigger, by how far that is compared to the text's
+ * height. A width set on the part scales with it.
+ */
+function textScale(
+  { part }: Target,
+  dx: number,
+  dy: number,
+  start: Box,
+  props: Record<string, unknown>,
+): { patch: Record<string, unknown>; readout: string } {
+  // The corner follows the pointer: right edge (both edges when centered) and top edge.
+  const factor = start.centered ? 2 : 1;
+  const scaleX = (start.size.width + factor * dx) / Math.max(1, start.size.width);
+  const scaleY = (start.size.height - dy) / Math.max(1, start.size.height);
+  const scale = Math.max(0.1, Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY);
+  const prop = part ? `${part.name}Typography` : "typography";
+  const typography = withTypographyDefaults(props[prop] as Partial<Typography> | undefined);
+  const { min, max } = TYPOGRAPHY_RANGES.size;
+  const size = Math.round(clamp(typography.size * scale, min, max));
+  const patch: Record<string, unknown> = { [prop]: { ...typography, size } };
+  const width = part ? props[`${part.name}Width`] : 0;
+  if (part && typeof width === "number" && width > 0) {
+    Object.assign(patch, part.patch(props, { width: Math.round(clamp(width * (size / typography.size), 40, start.size.room)) }));
+  }
+  return { patch, readout: `Textstorlek ${size} %` };
 }
 
 /** How much wider an element gets per px its right edge moves: 2 when it is centered (it grows on both sides). */
