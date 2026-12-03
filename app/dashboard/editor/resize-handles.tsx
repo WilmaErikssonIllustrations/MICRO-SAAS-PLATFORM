@@ -14,19 +14,20 @@ import { useActivePart } from "./active-part";
 
 const usePuck = createUsePuck<PageConfig>();
 
-// Canva-style handles on the selected block, inside the preview iframe.
-// Every block gets the same two sets, one on each of its four sides:
+// Canva-style handles on the selected block, inside the preview iframe:
 //
-//   Avstånd (outlined badges, SPACE_ICON) - the space around the block
-//     (lib/page/spacing.ts). Drag away from the block for more space.
-//   Storlek (filled badges, SIZE_ICON) - the size of the block itself.
-//     What that is depends on the block:
-//       image  - Bild: its width; top/bottom scale it, keeping its shape
-//       spacer - Mellanrum: its height (top/bottom), its box's width
-//       hero   - Hero: its height (top/bottom); it is always full width
+//   Avstånd (outlined badges, SPACE_ICON, one on each side) - the space
+//     around the block (lib/page/spacing.ts). Drag away from the block for
+//     more space.
+//   Storlek (one filled badge, SIZE_ICON, in the top right corner) - the
+//     size of the block itself: right for wider, up for taller. What that
+//     is depends on the block:
+//       image  - Bild: its width, keeping its shape
+//       spacer - Mellanrum: its height, its box's width
+//       hero   - Hero: its height; it is always full width
 //       button - Knapp: the button itself, its width and height
 //       box    - every other block: the box it is drawn in (bgBox), its
-//                width (left/right) and minimum height (top/bottom)
+//                width and minimum height
 //
 // A clicked part of a block (the Hero's title, subtitle or button, a
 // form's button, see active-part.ts) gets the handles instead: its own
@@ -56,7 +57,8 @@ type PartModel = {
   /** Height limits, px. */
   minHeight: number;
   maxHeight: number;
-  patch: (change: PartSize) => Record<string, unknown>;
+  /** The block props for a change, from the block's props as they are (`props`). */
+  patch: (props: Record<string, unknown>, change: PartSize) => Record<string, unknown>;
 };
 
 const BUTTON_PARTS = new Set(["cta", "submit"]);
@@ -72,7 +74,10 @@ function partModel(props: Record<string, unknown>, part: string, fields: object 
       hasHeight: field.type !== "checkbox",
       minHeight: FIELD_SIZE.minHeight,
       maxHeight: FIELD_SIZE.maxHeight,
-      patch: (change) => ({ fields: list.map((f) => (f.id === field.id ? { ...f, ...change } : f)) }),
+      patch: (current, change) => {
+        const fields = Array.isArray(current.fields) ? (current.fields as FormField[]) : list;
+        return { fields: fields.map((f) => (f.id === field.id ? { ...f, ...change } : f)) };
+      },
     };
   }
   if (!fields || !Object.hasOwn(fields, `${part}Spacing`)) return null;
@@ -82,7 +87,7 @@ function partModel(props: Record<string, unknown>, part: string, fields: object 
     hasHeight: BUTTON_PARTS.has(part),
     minHeight: 24,
     maxHeight: 200,
-    patch: ({ width, height, spacing }) => ({
+    patch: (_current, { width, height, spacing }) => ({
       ...(width !== undefined && { [`${part}Width`]: width }),
       ...(height !== undefined && { [`${part}Height`]: height }),
       ...(spacing !== undefined && { [`${part}Spacing`]: spacing }),
@@ -114,7 +119,7 @@ type Box = {
 
 type Handle =
   | { kind: "space"; side: SpacingSide }
-  | { kind: "size"; edge: Edge }
+  | { kind: "size" }
   | { kind: "divider"; index: number };
 
 const MIN_COLUMN_PERCENT = 10;
@@ -203,14 +208,7 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
   });
 
   const spacing = withSpacingDefaults(model ? model.spacing : (props.spacing as Partial<Spacing> | undefined));
-  // The Hero is always full width; a text part only has a width.
-  const sizeEdges: Edge[] = model
-    ? model.hasHeight
-      ? ["top", "bottom", "left", "right"]
-      : ["left", "right"]
-    : sizeKind === "hero"
-      ? ["top", "bottom"]
-      : ["top", "bottom", "left", "right"];
+  const axes = sizeAxes({ sizeKind, part: model });
   // A part's space is its margins: around the part, not inside an anchor.
   const anchor = box ? (part ? outsetBy(box.size, spacing) : box.anchor) : null;
 
@@ -233,20 +231,17 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
             style={{ left: box.size.left, top: box.size.top, width: box.size.width, height: box.size.height }}
           />
           <SpaceZones anchor={anchor!} spacing={spacing} dragging={!!readout} />
-          {sizeEdges.map((edge) => (
-            <Badge
-              key={`size-${edge}`}
-              {...inside(edgePoint(box.size, edge, 0))}
-              edge={edge}
-              variant="size"
-              {...handleProps({ kind: "size", edge }, SIZE_TITLES[edge])}
-            />
-          ))}
+          <Badge
+            {...belowActions(doc, inside({ x: box.size.left + box.size.width, y: box.size.top }))}
+            edge={axes.width && axes.height ? "corner" : axes.width ? "right" : "top"}
+            variant="size"
+            {...handleProps({ kind: "size" }, SIZE_TITLE[`${axes.width}${axes.height}`] ?? SIZE_TITLE.truetrue)}
+          />
           {(["top", "bottom", "left", "right"] as const).map((side) => (
             <Badge
               key={`space-${side}`}
-              // Beside the size badge on the same side, at the space's inner edge.
-              {...inside(edgePoint(insetBy(anchor!, spacing), side, 30))}
+              // At the space's inner edge: where the block itself starts.
+              {...inside(edgePoint(insetBy(anchor!, spacing), side, 0))}
               edge={side}
               variant="space"
               {...handleProps({ kind: "space", side }, SPACE_TITLES[side])}
@@ -275,12 +270,37 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
   );
 }
 
-const SIZE_TITLES: Record<Edge, string> = {
-  top: "Storlek: dra för att ändra höjden",
-  bottom: "Storlek: dra för att ändra höjden",
-  left: "Storlek: dra för att ändra bredden",
-  right: "Storlek: dra för att ändra bredden",
+/** By `${width}${height}`: what the size badge changes. */
+const SIZE_TITLE: Record<string, string> = {
+  truetrue: "Storlek: dra åt höger för bredare, uppåt för högre",
+  truefalse: "Storlek: dra åt höger för bredare",
+  falsetrue: "Storlek: dra uppåt för högre",
 };
+
+/** What the size badge changes: the Hero only its height, a text part only its width. */
+function sizeAxes({ sizeKind, part }: Target) {
+  if (part) return { width: true, height: part.hasHeight };
+  if (sizeKind === "hero") return { width: false, height: true };
+  return { width: true, height: true };
+}
+
+/**
+ * The size badge's spot, moved below Puck's own buttons for the block
+ * (name, duplicate, delete) when they are there, as on a block at the
+ * very top of the page.
+ */
+function belowActions(doc: Document, point: { x: number; y: number }) {
+  const win = doc.defaultView;
+  const actions = doc.querySelector('[class*="_DraggableComponent-actions_"]');
+  if (!win || !actions) return point;
+  const r = actions.getBoundingClientRect();
+  const left = r.left + win.scrollX - BADGE_MARGIN;
+  const right = r.right + win.scrollX + BADGE_MARGIN;
+  const top = r.top + win.scrollY - BADGE_MARGIN;
+  const bottom = r.bottom + win.scrollY + BADGE_MARGIN;
+  const covered = point.x >= left && point.x <= right && point.y >= top && point.y <= bottom;
+  return covered ? { x: point.x, y: bottom + 2 } : point;
+}
 
 const SPACE_TITLES: Record<SpacingSide, string> = {
   top: "Avstånd: dra uppåt för mer luft ovanför, nedåt för mindre",
@@ -358,11 +378,12 @@ type HandleEvents = {
   onClick: (event: React.MouseEvent) => void;
 };
 
-const CURSORS: Record<Edge, string> = {
+const CURSORS: Record<Edge | "corner", string> = {
   top: "cursor-ns-resize",
   bottom: "cursor-ns-resize",
   left: "cursor-ew-resize",
   right: "cursor-ew-resize",
+  corner: "cursor-nesw-resize",
 };
 
 /** A round badge on an edge: filled for size, outlined for space. */
@@ -372,7 +393,7 @@ function Badge({
   edge,
   variant,
   ...rest
-}: { x: number; y: number; edge: Edge; variant: "size" | "space" } & HandleEvents) {
+}: { x: number; y: number; edge: Edge | "corner"; variant: "size" | "space" } & HandleEvents) {
   const icon: ReactNode = variant === "size" ? SIZE_ICON : SPACE_ICON;
   return (
     <span
@@ -561,7 +582,7 @@ function dragResult(
     const amount = clampSpacing(spacing[handle.side] + change);
     const next = { ...spacing, [handle.side]: amount };
     const names = { top: "Ovanför", bottom: "Under", left: "Vänster", right: "Höger" };
-    return { patch: part ? part.patch({ spacing: next }) : { spacing: next }, readout: `${names[handle.side]}: ${amount} px` };
+    return { patch: part ? part.patch(props, { spacing: next }) : { spacing: next }, readout: `${names[handle.side]}: ${amount} px` };
   }
 
   if (handle.kind === "divider") {
@@ -581,7 +602,39 @@ function dragResult(
     return { patch: { widths }, readout: widths.map((w) => `${Math.round(w)} %`).join(" / ") };
   }
 
-  const { edge } = handle;
+  // The corner badge: right for wider, up for taller (see sizeAxes). Width
+  // first, then height from the props with the new width in them.
+  const target = { sizeKind, part };
+  const axes = sizeAxes(target);
+  if (sizeKind === "image") {
+    // An image keeps its shape: whichever way was dragged more scales it.
+    const vertical = Math.abs(dy) * (start.size.width / Math.max(1, start.size.height)) > Math.abs(2 * dx);
+    return vertical ? edgeSize("top", target, dx, dy, start, props) : edgeSize("right", target, dx, dy, start, props);
+  }
+  let patch: Record<string, unknown> = {};
+  const readouts: string[] = [];
+  if (axes.width) {
+    const result = edgeSize("right", target, dx, dy, start, props);
+    patch = result.patch;
+    readouts.push(result.readout);
+  }
+  if (axes.height) {
+    const result = edgeSize("top", target, dx, dy, start, { ...props, ...patch });
+    patch = { ...patch, ...result.patch };
+    readouts.push(result.readout);
+  }
+  return { patch, readout: readouts.join(" · ") };
+}
+
+/** A size change from moving one edge of the block (or part) by (dx, dy). */
+function edgeSize(
+  edge: Edge,
+  { sizeKind, part }: Target,
+  dx: number,
+  dy: number,
+  start: Box,
+  props: Record<string, unknown>,
+): { patch: Record<string, unknown>; readout: string } {
   const grow = outward(edge, dx, dy);
   const horizontal = edge === "left" || edge === "right";
   const size = start.size;
@@ -606,11 +659,11 @@ function dragResult(
     const factor = start.centered ? 2 : 1;
     if (horizontal) {
       const width = Math.round(clamp(size.width + factor * grow, 40, size.room));
-      return { patch: part.patch({ width }), readout: `Bredd ${width} px` };
+      return { patch: part.patch(props, { width }), readout: `Bredd ${width} px` };
     }
     // A field's height is its input box's, not the label's too.
     const height = Math.round(clamp((start.controlHeight ?? size.height) + grow, part.minHeight, part.maxHeight));
-    return { patch: part.patch({ height }), readout: `Höjd ${height} px` };
+    return { patch: part.patch(props, { height }), readout: `Höjd ${height} px` };
   }
 
   // A Knapp block's button.
