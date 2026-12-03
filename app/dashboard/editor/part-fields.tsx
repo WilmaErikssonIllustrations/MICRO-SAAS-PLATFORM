@@ -72,10 +72,10 @@ function PartPanel({ id, part, children }: { id: string; part: string; children:
 export function PartTracker({ doc }: { doc?: Document }) {
   useEffect(() => {
     if (!doc) return;
-    const onClick = (event: Event) => {
+    const onClick = (event: MouseEvent) => {
       // Dragging a handle on the part (resize-handles.tsx) keeps it chosen.
       if ((event.target as Element | null)?.closest?.("[data-editor-handles]")) return;
-      const { id, part } = partAt(event.target as Element | null);
+      const { id, part } = partAt(event.target as Element | null, { x: event.clientX, y: event.clientY });
       setActivePart(id && part ? { id, part } : null);
     };
     // Capture phase: inline text editing stops clicks from bubbling.

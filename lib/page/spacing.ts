@@ -88,3 +88,20 @@ export function spacingSummary(value: Partial<Spacing> | undefined) {
   }
   return parts.join(" ");
 }
+
+/**
+ * A part's own space (Avstånd), as margins added to the space it has by
+ * design above it (`baseTop`, px). Nothing set leaves the design alone.
+ * Used for parts of blocks: the Hero's title, a form's fields and button.
+ */
+export function partSpacingStyle(spacing: Partial<Spacing> | undefined, baseTop: number): CSSProperties {
+  if (!spacing) return {};
+  const { top, bottom, left, right } = withSpacingDefaults(spacing);
+  if (!top && !bottom && !left && !right) return {};
+  return {
+    marginTop: baseTop + top,
+    marginBottom: bottom || undefined,
+    marginLeft: left || undefined,
+    marginRight: right || undefined,
+  };
+}

@@ -1,6 +1,8 @@
 // The Formulär block's fields, shared by the editor, the published site,
 // lib/page/sanitize.ts and the action that stores answers (actions/forms.ts).
 
+import { isDefaultSpacing, sanitizeSpacing, type Spacing } from "./spacing";
+
 export const FORM_FIELD_TYPES = {
   text: "Kort text",
   email: "E-post",
@@ -22,7 +24,19 @@ export type FormField = {
   placeholder?: string;
   /** The choices of a dropdown (type "select"). */
   options?: string[];
+  /** Set with the handles on the page: the field's width and its box's height (px), and the space around it. */
+  width?: number;
+  height?: number;
+  spacing?: Spacing;
 };
+
+/** Limits for a field's size set with the handles (px). */
+export const FIELD_SIZE = { maxWidth: 1600, minHeight: 32, maxHeight: 600 } as const;
+
+/** A whole number of px within [min, max], or undefined (automatic). */
+function sizeOrNone(value: unknown, min: number, max: number) {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(Math.min(max, Math.max(min, value))) : undefined;
+}
 
 export const MAX_FORM_FIELDS = 20;
 const MAX_LABEL = 80;
@@ -70,7 +84,7 @@ export function sanitizeFormFields(value: unknown): FormField[] {
   if (!Array.isArray(value)) return DEFAULT_FORM_FIELDS;
   const fields: FormField[] = [];
   for (const entry of value.slice(0, MAX_FORM_FIELDS)) {
-    const { id, label, type, required, placeholder, options } = (entry ?? {}) as Partial<Record<keyof FormField, unknown>>;
+    const { id, label, type, required, placeholder, options, width, height, spacing } = (entry ?? {}) as Partial<Record<keyof FormField, unknown>>;
     if (!isFormFieldType(type)) continue;
     const cleanId = typeof id === "string" && FIELD_ID.test(id) && !fields.some((f) => f.id === id) ? id : newFormFieldId(fields);
     const cleanLabel = typeof label === "string" ? label.trim().slice(0, MAX_LABEL) : "";
@@ -79,6 +93,11 @@ export function sanitizeFormFields(value: unknown): FormField[] {
       field.placeholder = placeholder.trim().slice(0, MAX_PLACEHOLDER);
     }
     if (type === "select") field.options = sanitizeOptions(options);
+    const cleanWidth = sizeOrNone(width, 40, FIELD_SIZE.maxWidth);
+    if (cleanWidth) field.width = cleanWidth;
+    const cleanHeight = type === "checkbox" ? undefined : sizeOrNone(height, FIELD_SIZE.minHeight, FIELD_SIZE.maxHeight);
+    if (cleanHeight) field.height = cleanHeight;
+    if (spacing !== undefined && !isDefaultSpacing(spacing as Partial<Spacing>)) field.spacing = sanitizeSpacing(spacing);
     fields.push(field);
   }
   return fields;
@@ -122,3 +141,6 @@ export function checkAnswers(
   }
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, answers };
 }
+
+/** A form field as a part of its block, in `data-part` (see form-block.tsx): "field:<id>". */
+export const FORM_FIELD_PART = "field:";

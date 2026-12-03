@@ -4,11 +4,15 @@ import { type CSSProperties, type FormEvent, type ReactNode, useState } from "re
 import { submitForm } from "@/actions/forms";
 import { getContrastText } from "@/lib/color";
 import { fontFamily } from "@/lib/page/fonts";
-import type { FormField } from "@/lib/page/form";
+import { FORM_FIELD_PART, type FormField } from "@/lib/page/form";
+import { partSpacingStyle, type Spacing } from "@/lib/page/spacing";
 
 // The Formulär block: a form the site's owner builds in the editor, whose
 // answers are stored for them (actions/forms.ts, dashboard "Formulärsvar").
 // A client component, for sending without a page load and showing errors.
+// Each field (`data-part="field:<id>"`) and the button (`data-part="submit"`)
+// is a part with its own size and space, set with the handles in the editor
+// (app/dashboard/editor/resize-handles.tsx).
 
 const ALIGN = { left: "mr-auto", center: "mx-auto", right: "ml-auto" } as const;
 const WIDTH = { narrow: "max-w-md", wide: "max-w-2xl" } as const;
@@ -24,6 +28,10 @@ export type FormBlockProps = {
   font: string;
   align: keyof typeof ALIGN;
   width: keyof typeof WIDTH;
+  /** The button's size (px, 0 is automatic) and the space around it. */
+  submitWidth: number;
+  submitHeight: number;
+  submitSpacing: Spacing;
 };
 
 type Status = { kind: "idle" | "sending" | "sent" } | { kind: "error"; message: string };
@@ -38,6 +46,9 @@ export function FormBlock({
   font,
   align,
   width,
+  submitWidth,
+  submitHeight,
+  submitSpacing,
   siteId,
   formId,
   editing,
@@ -57,7 +68,14 @@ export function FormBlock({
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const accent = buttonColor || "#18181b";
-  const buttonStyle: CSSProperties = { background: accent, color: buttonTextColor || getContrastText(accent) };
+  const buttonStyle: CSSProperties = {
+    background: accent,
+    color: buttonTextColor || getContrastText(accent),
+    ...(submitWidth ? { minWidth: submitWidth, maxWidth: "100%" } : {}),
+    ...(submitHeight ? { minHeight: submitHeight } : {}),
+    ...partSpacingStyle(submitSpacing, 0),
+  };
+  const buttonClass = "inline-flex items-center justify-center text-center rounded-full px-8 py-3 font-semibold shadow-sm";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,15 +139,16 @@ export function FormBlock({
               {editing ? (
                 // A span in the editor: the text is edited in place, and a real
                 // button would take the click.
-                <span style={buttonStyle} className="inline-flex rounded-full px-8 py-3 font-semibold shadow-sm">
+                <span data-part="submit" style={buttonStyle} className={buttonClass}>
                   {submitLabel}
                 </span>
               ) : (
                 <button
                   type="submit"
+                  data-part="submit"
                   disabled={status.kind === "sending"}
                   style={buttonStyle}
-                  className="inline-flex rounded-full px-8 py-3 font-semibold shadow-sm transition-transform hover:scale-105 disabled:opacity-60"
+                  className={`${buttonClass} transition-transform hover:scale-105 disabled:opacity-60`}
                 >
                   {status.kind === "sending" ? "Skickar..." : submitLabel || "Skicka"}
                 </button>
@@ -169,6 +188,12 @@ function FormInput({
       {error}
     </span>
   );
+  // The field's own width and space (the handles), and its box's height.
+  const partProps = {
+    "data-part": `${FORM_FIELD_PART}${field.id}`,
+    style: { ...(field.width ? { width: field.width, maxWidth: "100%" } : {}), ...partSpacingStyle(field.spacing, 0) },
+  };
+  const controlStyle: CSSProperties | undefined = field.height ? { height: field.height, minHeight: 0 } : undefined;
   const label = onEdit ? (
     <InlineText value={field.label} hint="Fältets namn" register={register} onSave={(text) => text && onEdit({ label: text })} />
   ) : (
@@ -177,7 +202,7 @@ function FormInput({
 
   if (field.type === "checkbox") {
     return (
-      <div className="grid gap-1">
+      <div {...partProps} className="grid gap-1">
         <label htmlFor={id} className="flex items-start gap-2.5 text-sm">
           <input
             type="checkbox"
@@ -201,7 +226,11 @@ function FormInput({
 
   // In the editor the field is a picture of itself, with its hint editable in it.
   const control = onEdit ? (
-    <div className={`${box} flex min-h-11 items-start justify-between gap-2 ${field.type === "textarea" ? "min-h-32" : ""}`}>
+    <div
+      data-part-control
+      style={controlStyle}
+      className={`${box} flex min-h-11 items-start justify-between gap-2 overflow-hidden ${field.type === "textarea" ? "min-h-32" : ""}`}
+    >
       <InlineText
         value={field.placeholder ?? ""}
         hint={field.type === "select" ? "Välj..." : "Klicka för att skriva en hjälptext"}
@@ -219,6 +248,7 @@ function FormInput({
       defaultValue=""
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? `${id}-error` : undefined}
+      style={controlStyle}
       className={box}
     >
       <option value="" disabled={field.required}>
@@ -241,6 +271,7 @@ function FormInput({
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? `${id}-error` : undefined}
       rows={5}
+      style={controlStyle}
       className={box}
     />
   ) : (
@@ -255,12 +286,13 @@ function FormInput({
       autoComplete={field.type === "email" ? "email" : field.type === "tel" ? "tel" : undefined}
       aria-invalid={error ? true : undefined}
       aria-describedby={error ? `${id}-error` : undefined}
+      style={controlStyle}
       className={box}
     />
   );
 
   return (
-    <div className="grid gap-1.5">
+    <div {...partProps} className="grid gap-1.5">
       {/* A label can't hold an editable text (a click would go to the field). */}
       {onEdit ? (
         <span className="text-sm font-medium">

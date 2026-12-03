@@ -3,7 +3,7 @@ import { getContrastText } from "@/lib/color";
 import { type Box, boxRowStyle, boxStyle, cssHeight, type HeightUnit, isDefaultBox } from "@/lib/page/box";
 import { type CustomFont, fontCss, fontFamily } from "@/lib/page/fonts";
 import { DEVICE_IMAGE_CSS, type ImageEdit, imageEditStyle, imageFrameStyle } from "@/lib/page/image-edit";
-import { SPACING_CSS, type Spacing, withSpacingDefaults } from "@/lib/page/spacing";
+import { partSpacingStyle, SPACING_CSS, type Spacing } from "@/lib/page/spacing";
 import { type TextEffect, textEffectCss } from "@/lib/page/text-effect";
 import { type TextStyle, textStyleCss } from "@/lib/page/text-style";
 import { type Typography, typographyVars } from "@/lib/page/typography";
@@ -218,21 +218,6 @@ export type HeroProps = {
   ctaSpacing: Spacing;
 };
 
-/**
- * A part's own space (Avstånd), as margins added to the space it has by
- * design above it (`baseTop`, px). Nothing set leaves the design alone.
- */
-function partSpacingStyle(spacing: Partial<Spacing> | undefined, baseTop: number): CSSProperties {
-  if (!spacing) return {};
-  const { top, bottom, left, right } = withSpacingDefaults(spacing);
-  if (!top && !bottom && !left && !right) return {};
-  return {
-    marginTop: baseTop + top,
-    marginBottom: bottom || undefined,
-    marginLeft: left || undefined,
-    marginRight: right || undefined,
-  };
-}
 
 /** A text part's chosen width (0 is automatic), never wider than its room. */
 const partWidthStyle = (width: number | undefined): CSSProperties =>

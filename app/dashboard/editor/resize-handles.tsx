@@ -8,6 +8,7 @@ import { SIZE_ICON, SPACE_ICON } from "@/components/page-blocks/editor-icons";
 import { updateBlockProps } from "@/components/page-blocks/update-block";
 import { withBoxDefaults } from "@/lib/page/box";
 import type { PageConfig } from "@/lib/page/config";
+import { FIELD_SIZE, FORM_FIELD_PART, type FormField } from "@/lib/page/form";
 import { clampSpacing, type Spacing, type SpacingSide, withSpacingDefaults } from "@/lib/page/spacing";
 import { useActivePart } from "./active-part";
 
@@ -27,9 +28,11 @@ const usePuck = createUsePuck<PageConfig>();
 //       box    - every other block: the box it is drawn in (bgBox), its
 //                width (left/right) and minimum height (top/bottom)
 //
-// A clicked part of a block (the Hero's title, subtitle or button, see
-// active-part.ts) gets the handles instead: its own width (and the
-// button's height), and its own space (props `<part>Width`, `<part>Spacing`).
+// A clicked part of a block (the Hero's title, subtitle or button, a
+// form's button, see active-part.ts) gets the handles instead: its own
+// width (and a button's height), and its own space (props `<part>Width`,
+// `<part>Height`, `<part>Spacing`). A form's field ("field:<id>") keeps
+// these on the field itself; its height is its input box's.
 // Kolumner also gets a grip on each divider for the columns' widths.
 // Blocks mark elements for this: `data-anchor` (holds the space, see
 // lib/page/config.tsx), `data-resize-box` (the content), `data-box` (the
@@ -40,7 +43,52 @@ type SizeKind = "image" | "spacer" | "hero" | "button" | "box";
 const SIZE_KINDS: Partial<Record<string, SizeKind>> = { Image: "image", Spacer: "spacer", Hero: "hero", Button: "button" };
 
 /** What a drag changes: the whole block, or one part of it (e.g. the Hero's "cta"). */
-type Target = { sizeKind: SizeKind; part: string | null };
+type Target = { sizeKind: SizeKind; part: PartModel | null };
+
+type PartSize = { width?: number; height?: number; spacing?: Spacing };
+
+/** A clicked part's own settings, and the block props that change them. */
+type PartModel = {
+  name: string;
+  spacing: Partial<Spacing> | undefined;
+  /** Whether it has a height to drag (buttons, a field's box), or only a width. */
+  hasHeight: boolean;
+  /** Height limits, px. */
+  minHeight: number;
+  maxHeight: number;
+  patch: (change: PartSize) => Record<string, unknown>;
+};
+
+const BUTTON_PARTS = new Set(["cta", "submit"]);
+
+function partModel(props: Record<string, unknown>, part: string, fields: object | undefined): PartModel | null {
+  if (part.startsWith(FORM_FIELD_PART)) {
+    const list = Array.isArray(props.fields) ? (props.fields as FormField[]) : [];
+    const field = list.find((f) => f.id === part.slice(FORM_FIELD_PART.length));
+    if (!field) return null;
+    return {
+      name: part,
+      spacing: field.spacing,
+      hasHeight: field.type !== "checkbox",
+      minHeight: FIELD_SIZE.minHeight,
+      maxHeight: FIELD_SIZE.maxHeight,
+      patch: (change) => ({ fields: list.map((f) => (f.id === field.id ? { ...f, ...change } : f)) }),
+    };
+  }
+  if (!fields || !Object.hasOwn(fields, `${part}Spacing`)) return null;
+  return {
+    name: part,
+    spacing: props[`${part}Spacing`] as Partial<Spacing> | undefined,
+    hasHeight: BUTTON_PARTS.has(part),
+    minHeight: 24,
+    maxHeight: 200,
+    patch: ({ width, height, spacing }) => ({
+      ...(width !== undefined && { [`${part}Width`]: width }),
+      ...(height !== undefined && { [`${part}Height`]: height }),
+      ...(spacing !== undefined && { [`${part}Spacing`]: spacing }),
+    }),
+  };
+}
 
 type Edge = "top" | "bottom" | "left" | "right";
 
@@ -59,6 +107,9 @@ type Box = {
   dividers: number[];
   /** The preview's screen height, for sizes in % of it. */
   screenHeight: number;
+  /** A part: whether it sits centered (so it grows on both sides), and its input box's height (form fields). */
+  centered: boolean;
+  controlHeight: number | null;
 };
 
 type Handle =
@@ -78,10 +129,11 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
   const type = selected?.type;
   const active = useActivePart();
   const fields = type ? getPuck().config.components[type]?.fields : undefined;
-  // A clicked part with settings of its own for space (the Hero's parts).
-  const part = active && active.id === id && fields?.[`${active.part}Spacing`] ? active.part : null;
-  const sizeKind: SizeKind = part === "cta" ? "button" : (type && SIZE_KINDS[type]) || "box";
-  const target: Target = { sizeKind, part };
+  const props = (selected?.props ?? {}) as Record<string, unknown>;
+  // A clicked part with settings of its own (the Hero's parts, a form's fields and button).
+  const model = active && active.id === id ? partModel(props, active.part, fields) : null;
+  const part = model?.name ?? null;
+  const sizeKind: SizeKind = part && BUTTON_PARTS.has(part) ? "button" : (type && SIZE_KINDS[type]) || "box";
   const [box, setBox] = useState<Box | null>(null);
   const [readout, setReadout] = useState<string | null>(null);
 
@@ -113,6 +165,8 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
     const element = event.currentTarget;
     element.setPointerCapture(event.pointerId);
     const props = item.props as Record<string, unknown>;
+    // From the props as they are now, so a drag starts from the latest values.
+    const target: Target = { sizeKind, part: part ? partModel(props, part, fields) : null };
     const start = box;
     const startX = event.clientX;
     const startY = event.clientY;
@@ -148,11 +202,10 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
     onClick: (event) => event.stopPropagation(),
   });
 
-  const props = (selected?.props ?? {}) as Record<string, unknown>;
-  const spacing = withSpacingDefaults(props[part ? `${part}Spacing` : "spacing"] as Partial<Spacing> | undefined);
+  const spacing = withSpacingDefaults(model ? model.spacing : (props.spacing as Partial<Spacing> | undefined));
   // The Hero is always full width; a text part only has a width.
-  const sizeEdges: Edge[] = part
-    ? part === "cta"
+  const sizeEdges: Edge[] = model
+    ? model.hasHeight
       ? ["top", "bottom", "left", "right"]
       : ["left", "right"]
     : sizeKind === "hero"
@@ -389,9 +442,20 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
   // What the size badges resize.
   let sizeElement: Element | null;
   let room = anchor.width;
+  let centered = false;
+  let controlHeight: number | null = null;
   if (part) {
     sizeElement = own(wrapper, `[data-part="${CSS.escape(part)}"]`);
-    room = contentWidth(sizeElement?.parentElement ?? null) ?? anchor.width;
+    const parent = sizeElement?.parentElement ?? null;
+    room = contentWidth(parent) ?? anchor.width;
+    if (sizeElement && parent) {
+      // Centered in its room: then a side drag moves both of its sides.
+      const self = sizeElement.getBoundingClientRect();
+      const around = parent.getBoundingClientRect();
+      centered = self.width < room - 2 && Math.abs(self.left + self.right - around.left - around.right) < 2;
+    }
+    const control = sizeElement?.querySelector("[data-part-control]");
+    if (control) controlHeight = Math.round(control.getBoundingClientRect().height);
   } else if (sizeKind === "image" || sizeKind === "spacer" || sizeKind === "button") {
     sizeElement = content;
     room = contentWidth(content?.parentElement ?? null) ?? anchor.width;
@@ -424,6 +488,8 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
       : null,
     dividers,
     screenHeight: win.innerHeight,
+    centered,
+    controlHeight,
   };
 }
 
@@ -452,7 +518,9 @@ function sameBox(a: Box | null, b: Box | null) {
     sameRect(a.anchor, b.anchor) &&
     sameRect(a.size, b.size) &&
     a.heightProp?.prop === b.heightProp?.prop &&
-    a.dividers.join() === b.dividers.join()
+    a.dividers.join() === b.dividers.join() &&
+    a.centered === b.centered &&
+    a.controlHeight === b.controlHeight
   );
 }
 
@@ -476,12 +544,12 @@ function dragResult(
     // Down is more space above and below (the block's top edge follows the
     // pointer; below, the next block is pulled down). On the sides, pushing
     // in toward the middle is more space.
-    const prop = part ? `${part}Spacing` : "spacing";
-    const spacing = withSpacingDefaults(props[prop] as Partial<Spacing> | undefined);
+    const spacing = withSpacingDefaults(part ? part.spacing : (props.spacing as Partial<Spacing> | undefined));
     const change = { top: dy, bottom: dy, left: dx, right: -dx }[handle.side];
     const amount = clampSpacing(spacing[handle.side] + change);
+    const next = { ...spacing, [handle.side]: amount };
     const names = { top: "Ovanför", bottom: "Under", left: "Vänster", right: "Höger" };
-    return { patch: { [prop]: { ...spacing, [handle.side]: amount } }, readout: `${names[handle.side]}: ${amount} px` };
+    return { patch: part ? part.patch({ spacing: next }) : { spacing: next }, readout: `${names[handle.side]}: ${amount} px` };
   }
 
   if (handle.kind === "divider") {
@@ -520,18 +588,28 @@ function dragResult(
     return { patch: { widthPx: fills ? 0 : Math.round(width) }, readout: fills ? "Fyller bredden" : `${Math.round(width)} px` };
   }
 
-  // A button (Knapp, or the Hero's), or a text part's width. Centered ones
+  // A part (a text's width, a button's or field's size). Centered ones
   // grow on both sides, so twice the pointer distance.
-  if (sizeKind === "button" || part) {
-    const align = (part && props[`${part}Align`]) || props.align;
-    const factor = align === "center" ? 2 : 1;
-    const [widthProp, heightProp] = part ? [`${part}Width`, `${part}Height`] : ["buttonWidth", "buttonHeight"];
+  if (part) {
+    const factor = start.centered ? 2 : 1;
     if (horizontal) {
       const width = Math.round(clamp(size.width + factor * grow, 40, size.room));
-      return { patch: { [widthProp]: width }, readout: `Bredd ${width} px` };
+      return { patch: part.patch({ width }), readout: `Bredd ${width} px` };
+    }
+    // A field's height is its input box's, not the label's too.
+    const height = Math.round(clamp((start.controlHeight ?? size.height) + grow, part.minHeight, part.maxHeight));
+    return { patch: part.patch({ height }), readout: `Höjd ${height} px` };
+  }
+
+  // A Knapp block's button.
+  if (sizeKind === "button") {
+    const factor = props.align === "center" ? 2 : 1;
+    if (horizontal) {
+      const width = Math.round(clamp(size.width + factor * grow, 40, size.room));
+      return { patch: { buttonWidth: width }, readout: `Bredd ${width} px` };
     }
     const height = Math.round(clamp(size.height + grow, 24, 200));
-    return { patch: { [heightProp]: height }, readout: `Höjd ${height} px` };
+    return { patch: { buttonHeight: height }, readout: `Höjd ${height} px` };
   }
 
   if (sizeKind === "spacer" && !horizontal) {

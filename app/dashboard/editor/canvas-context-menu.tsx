@@ -162,7 +162,7 @@ function CanvasContextMenu({ doc }: { doc?: Document }) {
       if (element?.closest("[contenteditable='true']") && selection && !selection.isCollapsed) return;
       event.preventDefault();
 
-      const { id, part } = partAt(element);
+      const { id, part } = partAt(element, { x: event.clientX, y: event.clientY });
       const selector = id ? getPuck().getSelectorForId(id) : undefined;
       // The side panel follows the clicked part too.
       setActivePart(id && part ? { id, part } : null);
