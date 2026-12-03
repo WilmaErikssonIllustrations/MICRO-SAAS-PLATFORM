@@ -72,7 +72,7 @@ export function SpacingControls({
         Samma till vänster och höger
       </label>
       <p className="text-xs leading-snug text-zinc-500">
-        Ovanför och under ger luft mot blocken runt omkring. Vänster och höger flyttar innehållet in från kanten.
+        Luft utanför blocket, som en marginal: ovanför och under mot blocken runt omkring, till vänster och höger mot sidans kant (bakgrunden följer med).
         Tips: markera blocket och dra i de lila handtagen för att ändra avståndet direkt på sidan.
       </p>
       <button

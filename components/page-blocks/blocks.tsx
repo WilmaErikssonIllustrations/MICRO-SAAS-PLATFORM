@@ -406,8 +406,6 @@ export function Hero({
             ? ({ "--stack-bg": stackColor, "--stack-fg": getContrastText(stackColor) } as CSSProperties)
             : undefined
         }
-        // The hero's left/right space (Avstånd) moves this in.
-        data-indent
         className={`mx-auto flex w-full max-w-5xl flex-col justify-center px-6 ${heroPhoneLayout[phone].content} ${
           heroDesktopLayout[desktop].content
         } ${contentHeight} ${alignClass[align]} ${
@@ -788,8 +786,7 @@ function HoverControls({ children }: { children: ReactNode }) {
 /** A container for other blocks; its background (BlockBackground) covers them all. */
 export function Section({ children }: { children: ReactNode }) {
   return (
-    // data-indent: the Grupp's left/right space (Avstånd) moves its content in.
-    <div data-resize-box data-indent>
+    <div data-resize-box>
       {children}
     </div>
   );

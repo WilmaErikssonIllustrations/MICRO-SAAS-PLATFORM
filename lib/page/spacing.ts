@@ -2,10 +2,12 @@ import type { CSSProperties } from "react";
 
 // Extra space around a block, picked without any CSS knowledge: a slider or
 // pixels in the menu, or by dragging the handles on the page.
-//   top / bottom - space above and below the block, outside its
-//                  background, added to the block's normal spacing
-//   left / right - moves the block's content in from its edges
-// Applied by the anchor every block is rendered in (lib/page/config.tsx).
+// It works like margin: space outside the block, its background included,
+// added to the block's normal spacing. Applied by the anchor every block is
+// rendered in (lib/page/config.tsx), which has no background of its own, so
+// its padding looks just like the block's margin. Padding there rather than
+// real margins: it never merges with the next block's space, and the
+// editor's handles see the space as part of the anchor (resize-handles.tsx).
 
 export const SPACING_SIDES = ["top", "bottom", "left", "right"] as const;
 export type SpacingSide = (typeof SPACING_SIDES)[number];
@@ -45,9 +47,8 @@ export function sanitizeSpacing(value: unknown): Spacing {
 }
 
 /**
- * Style for the block's anchor: padding for above/below (so it never
- * merges with the next block's space, and stays outside the background),
- * and variables for left/right, used by SPACING_CSS.
+ * Style for the block's anchor: padding above/below, and variables for
+ * left/right, used by SPACING_CSS.
  */
 export function spacingStyle(value: Partial<Spacing> | undefined): CSSProperties | undefined {
   if (isDefaultSpacing(value)) return undefined;
@@ -61,17 +62,14 @@ export function spacingStyle(value: Partial<Spacing> | undefined): CSSProperties
 }
 
 /**
- * Left/right space moves a block's content inward: a transparent border
- * on its content element (`data-block`, or `data-indent` for the Hero and
- * Grupp), which adds to the element's own padding whatever it is. Each
- * anchor resets the variables, so a Grupp's space isn't added again to
- * the blocks inside it. On phones the space is at most 24px, so the
- * content keeps room.
+ * Left/right space: padding on the anchor, so the whole block (background
+ * too) moves in from the sides. Each anchor resets the variables, so a
+ * Grupp's space isn't added again to the blocks inside it. On phones the
+ * space is at most 24px, so the block keeps room.
  */
 export const SPACING_CSS = [
-  ".site-root [data-anchor]{--space-left:0px;--space-right:0px}",
-  ".site-root :is([data-block],[data-indent]){border-left:var(--space-left) solid transparent;border-right:var(--space-right) solid transparent}",
-  "@media (max-width:640px){.site-root :is([data-block],[data-indent]){border-left-width:min(var(--space-left),24px);border-right-width:min(var(--space-right),24px)}}",
+  ".site-root [data-anchor]{--space-left:0px;--space-right:0px;padding-left:var(--space-left);padding-right:var(--space-right)}",
+  "@media (max-width:640px){.site-root [data-anchor]{padding-left:min(var(--space-left),24px);padding-right:min(var(--space-right),24px)}}",
 ].join("\n");
 
 /** Short summary for menus, e.g. "↑40 ↓16". */
