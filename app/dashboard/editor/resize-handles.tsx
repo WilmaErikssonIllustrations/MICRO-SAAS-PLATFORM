@@ -20,8 +20,8 @@ const usePuck = createUsePuck<PageConfig>();
 //     around the block (lib/page/spacing.ts). Drag away from the block for
 //     more space.
 //   Storlek (one filled badge, SIZE_ICON, in the top right corner) - the
-//     size of the block itself: right for wider, up for taller. What that
-//     is depends on the block:
+//     size of the block itself, scaled as a whole (keeping its shape):
+//     out for bigger, in for smaller. What that is depends on the block:
 //       image  - Bild: its width, keeping its shape
 //       spacer - Mellanrum: its height, its box's width
 //       hero   - Hero: its height; it is always full width
@@ -272,9 +272,9 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
 
 /** By `${width}${height}`: what the size badge changes. */
 const SIZE_TITLE: Record<string, string> = {
-  truetrue: "Storlek: dra åt höger för bredare, uppåt för högre",
-  truefalse: "Storlek: dra åt höger för bredare",
-  falsetrue: "Storlek: dra uppåt för högre",
+  truetrue: "Storlek: dra utåt för att göra det större, inåt för mindre",
+  truefalse: "Storlek: dra utåt för bredare, inåt för smalare",
+  falsetrue: "Storlek: dra utåt för högre, inåt för lägre",
 };
 
 /** What the size badge changes: the Hero only its height, a text part only its width. */
@@ -602,28 +602,47 @@ function dragResult(
     return { patch: { widths }, readout: widths.map((w) => `${Math.round(w)} %`).join(" / ") };
   }
 
-  // The corner badge: right for wider, up for taller (see sizeAxes). Width
-  // first, then height from the props with the new width in them.
+  // The corner badge scales the whole element, keeping its shape: out
+  // (right or up) for bigger, in for smaller, whichever way was dragged
+  // more. Turned into the same width and height changes as dragging its
+  // right and top edges by that much (see sizeAxes for what changes).
   const target = { sizeKind, part };
   const axes = sizeAxes(target);
-  if (sizeKind === "image") {
-    // An image keeps its shape: whichever way was dragged more scales it.
-    const vertical = Math.abs(dy) * (start.size.width / Math.max(1, start.size.height)) > Math.abs(2 * dx);
-    return vertical ? edgeSize("top", target, dx, dy, start, props) : edgeSize("right", target, dx, dy, start, props);
-  }
+  const factor = widthFactor(target, start, props);
+  const width = Math.max(1, start.size.width);
+  const height = Math.max(1, start.controlHeight ?? start.size.height);
+  const scaleX = (width + factor * dx) / width;
+  const scaleY = (height - dy) / height;
+  const scale = Math.max(0.05, Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY);
+  // The pointer moves that give exactly that scale on each side.
+  const scaledDx = (width * (scale - 1)) / factor;
+  const scaledDy = -height * (scale - 1);
+
+  // An image's width scales it, keeping its shape already.
+  if (sizeKind === "image") return edgeSize("right", target, scaledDx, 0, start, props);
   let patch: Record<string, unknown> = {};
   const readouts: string[] = [];
   if (axes.width) {
-    const result = edgeSize("right", target, dx, dy, start, props);
+    const result = edgeSize("right", target, scaledDx, 0, start, props);
     patch = result.patch;
     readouts.push(result.readout);
   }
   if (axes.height) {
-    const result = edgeSize("top", target, dx, dy, start, { ...props, ...patch });
+    // From the props with the new width in them.
+    const result = edgeSize("top", target, 0, scaledDy, start, { ...props, ...patch });
     patch = { ...patch, ...result.patch };
     readouts.push(result.readout);
   }
   return { patch, readout: readouts.join(" · ") };
+}
+
+/** How much wider an element gets per px its right edge moves: 2 when it is centered (it grows on both sides). */
+function widthFactor({ sizeKind, part }: Target, start: Box, props: Record<string, unknown>) {
+  if (part) return start.centered ? 2 : 1;
+  if (sizeKind === "image") return 2;
+  if (sizeKind === "button") return props.align === "center" ? 2 : 1;
+  if (sizeKind === "hero") return 1;
+  return withBoxDefaults(props.bgBox as object | undefined).position === "center" ? 2 : 1;
 }
 
 /** A size change from moving one edge of the block (or part) by (dx, dy). */
