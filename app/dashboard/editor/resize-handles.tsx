@@ -37,7 +37,9 @@ const usePuck = createUsePuck<PageConfig>();
 // width (and a button's height), and its own space (props `<part>Width`,
 // `<part>Height`, `<part>Spacing`). A form's field ("field:<id>") keeps
 // these on the field itself; its height is its input box's.
-// Kolumner also gets a grip on each divider for the columns' widths.
+// Kolumner also gets a grip on each divider for the columns' widths. An
+// element in a column can be made wider than the column: the column then
+// widens with it, taking the room from the other columns (growColumn).
 // Blocks mark elements for this: `data-anchor` (holds the space, see
 // lib/page/config.tsx), `data-resize-box` (the content), `data-box` (the
 // background box) and `data-resize-height` (the Hero's height).
@@ -125,6 +127,27 @@ type Box = {
   /** A part: whether it sits centered (so it grows on both sides), and its input box's height (form fields). */
   centered: boolean;
   controlHeight: number | null;
+  /** The Kolumner column the block is in, when side by side; `size.room` then includes what it can grow by. */
+  column: ColumnInfo | null;
+};
+
+type ColumnInfo = {
+  /** The Kolumner block, and which of its columns. */
+  id: string;
+  index: number;
+  count: number;
+  /** The column's width now, and the room for its columns (without the gaps), px. */
+  width: number;
+  available: number;
+  /** The element's room inside the column as it is now. */
+  ownRoom: number;
+};
+
+type DragResult = {
+  patch: Record<string, unknown>;
+  readout: string;
+  /** The element's new width (px), when the drag changes it: a column it is in grows to fit it. */
+  width?: number;
 };
 
 type Handle =
@@ -191,21 +214,34 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
     const startX = event.clientX;
     const startY = event.clientY;
     let patch: Record<string, unknown> | null = null;
+    // The Kolumner block's widths when the element outgrows its column.
+    let columnPatch: { id: string; patch: Record<string, unknown> } | null = null;
+    const columns = start.column ? getPuck().getItemById(start.column.id) : undefined;
     let frame = 0;
+    const apply = (record: boolean) => {
+      // The column first, unrecorded: the element's change records both as one undo step.
+      if (columnPatch) updateBlockProps(getPuck(), columnPatch.id, columnPatch.patch, false);
+      if (patch) updateBlockProps(getPuck(), id, patch, record);
+    };
 
     // In-between steps skip the undo history; the last one is recorded.
     const onMove = (move: PointerEvent) => {
       const result = dragResult(handle, target, move.clientX - startX, move.clientY - startY, start, props);
       patch = result.patch;
+      if (start.column && columns && result.width !== undefined) {
+        const widths = growColumn(start.column, columns.props as Record<string, unknown>, result.width);
+        // Back to how it was when the element shrinks again during the drag.
+        columnPatch = { id: start.column.id, patch: { widths: widths ?? columns.props.widths } };
+      }
       setReadout(result.readout);
       frame ||= win.requestAnimationFrame(() => {
         frame = 0;
-        if (patch) updateBlockProps(getPuck(), id, patch, false);
+        apply(false);
       });
     };
     const onUp = () => {
       win.cancelAnimationFrame(frame);
-      if (patch) updateBlockProps(getPuck(), id, patch, true);
+      apply(true);
       setReadout(null);
       element.removeEventListener("pointermove", onMove);
       element.removeEventListener("pointerup", onUp);
@@ -526,6 +562,14 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     centered = size.width < whole.width - 2 && Math.abs(size.left * 2 + size.width - whole.left * 2 - whole.width) < 2;
   }
 
+  // In a column of Kolumner (side by side): the element may grow past it.
+  const column = columnOf(doc, wrapper, win);
+  if (column) {
+    column.ownRoom = size.room;
+    const most = column.available * (1 - (MIN_COLUMN_PERCENT / 100) * (column.count - 1));
+    size.room += Math.max(0, most - column.width);
+  }
+
   const heightElement = sizeKind === "hero" ? own(wrapper, "[data-resize-height]") : null;
   const dividers: number[] = [];
   if (type === "Columns" && content) {
@@ -548,7 +592,49 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     screenHeight: win.innerHeight,
     centered,
     controlHeight,
+    column,
   };
+}
+
+/** The Kolumner column a block is directly in, if the columns are side by side. */
+function columnOf(doc: Document, wrapper: Element, win: Window): ColumnInfo | null {
+  const outer = wrapper.parentElement?.closest("[data-puck-component]");
+  const id = outer?.getAttribute("data-puck-component");
+  if (!outer || !id?.startsWith("Columns-")) return null;
+  const grid = own(outer, "[data-resize-box]");
+  if (!grid) return null;
+  const cells = Array.from(grid.children);
+  const index = cells.findIndex((cell) => cell.contains(wrapper));
+  if (index < 0) return null;
+  const rects = cells.map((cell) => cell.getBoundingClientRect());
+  // Stacked on phones: then a column is as wide as it gets.
+  if (!rects.every((r, i) => i === 0 || r.left >= rects[i - 1].right - 1)) return null;
+  const gap = parseFloat(win.getComputedStyle(grid).columnGap) || 0;
+  const available = (contentWidth(grid) ?? 0) - gap * (cells.length - 1);
+  if (available <= 0) return null;
+  return { id, index, count: cells.length, width: rects[index].width, available, ownRoom: 0 };
+}
+
+/**
+ * The Kolumner widths (%) that give the column room for an element
+ * `width` px wide, or null when it fits already. The other columns give
+ * up the room, in proportion, never below MIN_COLUMN_PERCENT.
+ */
+function growColumn(column: ColumnInfo, props: Record<string, unknown>, width: number): number[] | null {
+  const needed = column.width + (width - column.ownRoom);
+  if (needed <= column.width + 0.5) return null;
+  const fractions = columnFractions(props.count as number, props.ratio as ColumnsRatio | undefined, props.widths as number[] | undefined);
+  const total = fractions.reduce((sum, f) => sum + f, 0);
+  const percents = fractions.map((f) => (f / total) * 100);
+  const most = 100 - MIN_COLUMN_PERCENT * (percents.length - 1);
+  const mine = clamp((needed / column.available) * 100, percents[column.index], most);
+  const othersTotal = 100 - percents[column.index];
+  const next = percents.map((p, i) =>
+    i === column.index ? mine : Math.max(MIN_COLUMN_PERCENT, othersTotal > 0 ? (p * (100 - mine)) / othersTotal : MIN_COLUMN_PERCENT),
+  );
+  // Whatever rounding left over goes to the growing column.
+  next[column.index] = 100 - next.reduce((sum, p, i) => (i === column.index ? sum : sum + p), 0);
+  return next.map((p) => Math.round(p * 10) / 10);
 }
 
 /** The rectangle the text inside `element` covers. */
@@ -606,7 +692,7 @@ function dragResult(
   dy: number,
   start: Box,
   props: Record<string, unknown>,
-): { patch: Record<string, unknown>; readout: string } {
+): DragResult {
   if (handle.kind === "space") {
     // Away from the block is more space, toward it less, on every side
     // (like the size badges): up above, down below, out to the sides.
@@ -646,15 +732,23 @@ function dragResult(
   const factor = widthFactor(target, start, props);
   const width = Math.max(1, start.size.width);
   const height = Math.max(1, start.controlHeight ?? start.size.height);
-  const scaleX = (width + factor * dx) / width;
+  let widthX = width + factor * dx;
+  // A centered element that outgrows its column fills it, and the column
+  // grows to the right: from there on its right edge moves with the pointer.
+  if (start.column && factor === 2) {
+    const toFill = Math.max(0, (start.column.ownRoom - width) / 2);
+    if (dx > toFill) widthX = Math.max(width, start.column.ownRoom) + (dx - toFill);
+  }
+  const scaleX = widthX / width;
   const scaleY = (height - dy) / height;
   const scale = Math.max(0.05, Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY);
   // The pointer moves that give exactly that scale on each side.
   const scaledDx = (width * (scale - 1)) / factor;
   const scaledDy = -height * (scale - 1);
 
+  const newWidth = Math.min(start.size.room, width * scale);
   // An image's width scales it, keeping its shape already.
-  if (sizeKind === "image") return edgeSize("right", target, scaledDx, 0, start, props);
+  if (sizeKind === "image") return { ...edgeSize("right", target, scaledDx, 0, start, props), width: newWidth };
   let patch: Record<string, unknown> = {};
   const readouts: string[] = [];
   if (axes.width) {
@@ -668,7 +762,7 @@ function dragResult(
     patch = { ...patch, ...result.patch };
     readouts.push(result.readout);
   }
-  return { patch, readout: readouts.join(" · ") };
+  return { patch, readout: readouts.join(" · "), width: axes.width ? newWidth : undefined };
 }
 
 /**
@@ -682,7 +776,7 @@ function textScale(
   dy: number,
   start: Box,
   props: Record<string, unknown>,
-): { patch: Record<string, unknown>; readout: string } {
+): DragResult {
   // The corner follows the pointer: right edge (both edges when centered) and top edge.
   const factor = start.centered ? 2 : 1;
   const scaleX = (start.size.width + factor * dx) / Math.max(1, start.size.width);
@@ -697,6 +791,7 @@ function textScale(
   if (part && typeof width === "number" && width > 0) {
     Object.assign(patch, part.patch(props, { width: Math.round(clamp(width * (size / typography.size), 40, start.size.room)) }));
   }
+  // No width: a bigger text wraps onto more lines, it never needs a wider column.
   return { patch, readout: `Textstorlek ${size} %` };
 }
 
