@@ -10,6 +10,9 @@ export const SPACE_ICON: ReactNode = <path d="M4 3h16M4 21h16M12 7v10M9 9.5 12 7
 /** Storlek: arrows out to two corners. */
 export const SIZE_ICON: ReactNode = <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />;
 
+/** Textstorlek: a big and a small T. */
+export const TEXT_SIZE_ICON: ReactNode = <path d="M3 7V5h11v2M8.5 5v14M6.5 19h4M14 12v-1h7v1M17.5 11v8M16 19h3" />;
+
 /** Mallar (templates): a page with a picture and text blocks. */
 export const TEMPLATE_ICON: ReactNode = (
   <>

@@ -4,7 +4,7 @@ import { createUsePuck, useGetPuck } from "@puckeditor/core";
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { columnFractions, type ColumnsRatio } from "@/components/page-blocks/blocks";
-import { SIZE_ICON, SPACE_ICON } from "@/components/page-blocks/editor-icons";
+import { SIZE_ICON, SPACE_ICON, TEXT_SIZE_ICON } from "@/components/page-blocks/editor-icons";
 import { updateBlockProps } from "@/components/page-blocks/update-block";
 import { withBoxDefaults } from "@/lib/page/box";
 import type { PageConfig } from "@/lib/page/config";
@@ -20,17 +20,22 @@ const usePuck = createUsePuck<PageConfig>();
 //   Avstånd (outlined badges, SPACE_ICON, one on each side) - the space
 //     around the block (lib/page/spacing.ts). Drag away from the block for
 //     more space.
-//   Storlek (one filled badge, SIZE_ICON, in the top right corner) - the
+//   Storlek (one filled badge, SIZE_ICON, at the top right corner) - the
 //     size of the block itself, scaled as a whole (keeping its shape):
 //     out for bigger, in for smaller. What that is depends on the block:
-//       text   - Rubrik, Text and the Hero's title/subtitle: the text
-//                size (Textstil), and a width set on the part
 //       image  - Bild: its width, keeping its shape
 //       spacer - Mellanrum: its height, its box's width
 //       hero   - Hero: its height; it is always full width
 //       button - Knapp: the button itself, its width and height
-//       box    - every other block: the box it is drawn in (bgBox), its
-//                width and minimum height
+//       box    - every other block (Rubrik and Text too): the box it is
+//                drawn in (bgBox), its width and minimum height
+//   Textstorlek (a filled badge, TEXT_SIZE_ICON, at the text's bottom
+//     right corner) - on anything with a Textstil (Rubrik, Text, Knapp,
+//     the Hero's title, subtitle and button): only the text size, out
+//     (right or down) for bigger, in for smaller.
+//
+// The badges sit just outside the element, and a space badge that would
+// cover another badge (on a small element) moves further out.
 //
 // A clicked part of a block (the Hero's title, subtitle or button, a
 // form's button, see active-part.ts) gets the handles instead: its own
@@ -44,15 +49,13 @@ const usePuck = createUsePuck<PageConfig>();
 // lib/page/config.tsx), `data-resize-box` (the content), `data-box` (the
 // background box) and `data-resize-height` (the Hero's height).
 
-type SizeKind = "image" | "spacer" | "hero" | "button" | "text" | "box";
+type SizeKind = "image" | "spacer" | "hero" | "button" | "box";
 
 const SIZE_KINDS: Partial<Record<string, SizeKind>> = {
   Image: "image",
   Spacer: "spacer",
   Hero: "hero",
   Button: "button",
-  Heading: "text",
-  Text: "text",
 };
 
 /** What a drag changes: the whole block, or one part of it (e.g. the Hero's "cta"). */
@@ -129,6 +132,9 @@ type Box = {
   controlHeight: number | null;
   /** The Kolumner column the block is in, when side by side; `size.room` then includes what it can grow by. */
   column: ColumnInfo | null;
+  /** The text the Textstorlek badge scales (null without one), and whether it is centered (grows on both sides). */
+  text: Rect | null;
+  textCentered: boolean;
 };
 
 type ColumnInfo = {
@@ -153,11 +159,16 @@ type DragResult = {
 type Handle =
   | { kind: "space"; side: SpacingSide }
   | { kind: "size" }
+  | { kind: "text"; prop: string }
   | { kind: "divider"; index: number };
 
 const MIN_COLUMN_PERCENT = 10;
+/** A badge's size, px. */
+const BADGE = 18;
 /** How far a badge's center stays from the page's edges (half a badge, and a little). */
-const BADGE_MARGIN = 14;
+const BADGE_MARGIN = 11;
+/** How far a corner badge's center sits outside the corner, along each axis. */
+const CORNER_OUT = 5;
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 export function ResizeHandles({ doc }: { doc?: Document }) {
@@ -171,12 +182,10 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
   // A clicked part with settings of its own (the Hero's parts, a form's fields and button).
   const model = active && active.id === id ? partModel(props, active.part, fields) : null;
   const part = model?.name ?? null;
-  const sizeKind: SizeKind =
-    part && BUTTON_PARTS.has(part)
-      ? "button"
-      : part && fields && Object.hasOwn(fields, `${part}Typography`)
-        ? "text"
-        : (type && SIZE_KINDS[type]) || "box";
+  const sizeKind: SizeKind = part && BUTTON_PARTS.has(part) ? "button" : (type && SIZE_KINDS[type]) || "box";
+  // The Textstil the Textstorlek badge changes: the part's own, or the
+  // block's when it shows one (the Hero's is hidden, its parts have theirs).
+  const textProp = textPropOf(fields, part);
   const [box, setBox] = useState<Box | null>(null);
   const [readout, setReadout] = useState<string | null>(null);
 
@@ -187,13 +196,13 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
     if (!doc || !win || !id || !type) return;
     let frame = 0;
     const tick = () => {
-      const next = measure(doc, id, type, sizeKind, part);
+      const next = measure(doc, id, type, sizeKind, part, !!textProp);
       setBox((prev) => (sameBox(prev, next) ? prev : next));
       frame = win.requestAnimationFrame(tick);
     };
     frame = win.requestAnimationFrame(tick);
     return () => win.cancelAnimationFrame(frame);
-  }, [doc, id, type, sizeKind, part]);
+  }, [doc, id, type, sizeKind, part, textProp]);
 
   if (!doc) return null;
   const visible = box && box.id === id;
@@ -270,6 +279,32 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
     y: Math.max(BADGE_MARGIN, y),
   });
 
+  // Where the badges go: the corners first, then the space badges, each
+  // moved further out from its edge while it would cover one placed before.
+  const badges = visible
+    ? (() => {
+        const placed: Point[] = [];
+        const sizeAt = belowActions(doc, inside({ x: box.size.left + box.size.width + CORNER_OUT, y: box.size.top - CORNER_OUT }));
+        placed.push(sizeAt);
+        let textAt: Point | null = null;
+        if (box.text && textProp) {
+          let at = inside({ x: box.text.left + box.text.width + CORNER_OUT, y: box.text.top + box.text.height + CORNER_OUT });
+          for (let i = 0; i < 3 && placed.some((p) => overlaps(p, at)); i++) at = { ...at, y: at.y + BADGE + 2 };
+          textAt = at;
+          placed.push(at);
+        }
+        const inner = insetBy(anchor!, spacing);
+        const space = (["top", "bottom", "left", "right"] as const).map((side) => {
+          // Just outside where the block itself starts (the space's inner edge).
+          let at = inside(edgePoint(inner, side, 0, BADGE / 2 + 1));
+          for (let i = 0; i < 3 && placed.some((p) => overlaps(p, at)); i++) at = inside(movePoint(at, side, BADGE + 2));
+          placed.push(at);
+          return { side, at };
+        });
+        return { sizeAt, textAt, space };
+      })()
+    : null;
+
   return createPortal(
     // Outside the blocks, so Puck's block dragging doesn't see these
     // pointer events; startDrag stops them from going further.
@@ -283,16 +318,23 @@ export function ResizeHandles({ doc }: { doc?: Document }) {
           />
           <SpaceZones anchor={anchor!} spacing={spacing} dragging={!!readout} />
           <Badge
-            {...belowActions(doc, inside({ x: box.size.left + box.size.width, y: box.size.top }))}
+            {...badges!.sizeAt}
             edge={axes.width && axes.height ? "corner" : axes.width ? "right" : "top"}
             variant="size"
             {...handleProps({ kind: "size" }, SIZE_TITLE[`${axes.width}${axes.height}`] ?? SIZE_TITLE.truetrue)}
           />
-          {(["top", "bottom", "left", "right"] as const).map((side) => (
+          {badges!.textAt && textProp && (
+            <Badge
+              {...badges!.textAt}
+              edge="textCorner"
+              variant="text"
+              {...handleProps({ kind: "text", prop: textProp }, "Textstorlek: dra utåt för större text, inåt för mindre")}
+            />
+          )}
+          {badges!.space.map(({ side, at }) => (
             <Badge
               key={`space-${side}`}
-              // At the space's inner edge: where the block itself starts.
-              {...inside(edgePoint(insetBy(anchor!, spacing), side, 0))}
+              {...at}
               edge={side}
               variant="space"
               {...handleProps({ kind: "space", side }, SPACE_TITLES[side])}
@@ -330,7 +372,6 @@ const SIZE_TITLE: Record<string, string> = {
 
 /** What the size badge changes: the Hero only its height, a text part only its width. */
 function sizeAxes({ sizeKind, part }: Target) {
-  if (sizeKind === "text") return { width: true, height: true };
   if (part) return { width: true, height: part.hasHeight };
   if (sizeKind === "hero") return { width: false, height: true };
   return { width: true, height: true };
@@ -341,7 +382,7 @@ function sizeAxes({ sizeKind, part }: Target) {
  * (name, duplicate, delete) when they are there, as on a block at the
  * very top of the page.
  */
-function belowActions(doc: Document, point: { x: number; y: number }) {
+function belowActions(doc: Document, point: Point): Point {
   const win = doc.defaultView;
   const actions = doc.querySelector('[class*="_DraggableComponent-actions_"]');
   if (!win || !actions) return point;
@@ -383,18 +424,39 @@ function insetBy(anchor: Rect, spacing: Spacing): Rect {
   };
 }
 
-/** The middle of one edge of `rect`, moved `offset` px along the edge. */
-function edgePoint(rect: Rect, edge: Edge, offset: number) {
+type Point = { x: number; y: number };
+
+/** The middle of one edge of `rect`, moved `offset` px along the edge and `out` px away from the rect. */
+function edgePoint(rect: Rect, edge: Edge, offset: number, out = 0): Point {
   switch (edge) {
     case "top":
-      return { x: rect.left + rect.width / 2 + offset, y: rect.top };
+      return { x: rect.left + rect.width / 2 + offset, y: rect.top - out };
     case "bottom":
-      return { x: rect.left + rect.width / 2 + offset, y: rect.top + rect.height };
+      return { x: rect.left + rect.width / 2 + offset, y: rect.top + rect.height + out };
     case "left":
-      return { x: rect.left, y: rect.top + rect.height / 2 + offset };
+      return { x: rect.left - out, y: rect.top + rect.height / 2 + offset };
     case "right":
-      return { x: rect.left + rect.width, y: rect.top + rect.height / 2 + offset };
+      return { x: rect.left + rect.width + out, y: rect.top + rect.height / 2 + offset };
   }
+}
+
+/** `point` moved `by` px out past `edge`. */
+function movePoint(point: Point, edge: Edge, by: number): Point {
+  const x = edge === "left" ? -by : edge === "right" ? by : 0;
+  const y = edge === "top" ? -by : edge === "bottom" ? by : 0;
+  return { x: point.x + x, y: point.y + y };
+}
+
+/** Whether badges centered at `a` and `b` would cover each other (with a small gap). */
+const overlaps = (a: Point, b: Point) => Math.abs(a.x - b.x) < BADGE + 2 && Math.abs(a.y - b.y) < BADGE + 2;
+
+/** The Textstil prop the Textstorlek badge changes, or null when there is none to change. */
+function textPropOf(fields: object | undefined, part: string | null) {
+  if (!fields) return null;
+  const prop = part ? `${part}Typography` : "typography";
+  if (!Object.hasOwn(fields, prop)) return null;
+  const field = (fields as Record<string, { visible?: boolean }>)[prop];
+  return field?.visible === false ? null : prop;
 }
 
 /** The space around the block, striped, with its size on it. */
@@ -430,35 +492,40 @@ type HandleEvents = {
   onClick: (event: React.MouseEvent) => void;
 };
 
-const CURSORS: Record<Edge | "corner", string> = {
+type BadgeEdge = Edge | "corner" | "textCorner";
+
+const CURSORS: Record<BadgeEdge, string> = {
   top: "cursor-ns-resize",
   bottom: "cursor-ns-resize",
   left: "cursor-ew-resize",
   right: "cursor-ew-resize",
   corner: "cursor-nesw-resize",
+  textCorner: "cursor-nwse-resize",
 };
 
-/** A round badge on an edge: filled for size, outlined for space. */
+const BADGE_ICONS: Record<"size" | "space" | "text", ReactNode> = { size: SIZE_ICON, space: SPACE_ICON, text: TEXT_SIZE_ICON };
+
+/** A round badge on an edge: filled for size and text size, outlined for space. */
 function Badge({
   x,
   y,
   edge,
   variant,
   ...rest
-}: { x: number; y: number; edge: Edge | "corner"; variant: "size" | "space" } & HandleEvents) {
-  const icon: ReactNode = variant === "size" ? SIZE_ICON : SPACE_ICON;
+}: { x: number; y: number; edge: BadgeEdge; variant: "size" | "space" | "text" } & HandleEvents) {
+  const icon = BADGE_ICONS[variant];
   return (
     <span
       aria-label={rest.title}
       {...rest}
-      style={{ left: x, top: y, touchAction: "none" }}
-      className={`absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-violet-600 shadow-md transition-transform hover:scale-125 ${
+      style={{ left: x, top: y, width: BADGE, height: BADGE, touchAction: "none" }}
+      className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-[1.5px] border-violet-600 shadow-md transition-transform hover:scale-125 ${
         CURSORS[edge]
-      } ${variant === "size" ? "bg-violet-600 text-white ring-2 ring-white" : "bg-(--editor-surface) text-violet-700"}`}
+      } ${variant === "space" ? "bg-(--editor-surface) text-violet-700" : "bg-violet-600 text-white ring-[1.5px] ring-white"}`}
     >
       <svg
         viewBox="0 0 24 24"
-        className={`size-3.5 ${edge === "left" || edge === "right" ? (variant === "space" ? "rotate-90" : "") : ""}`}
+        className={`size-2.5 ${edge === "left" || edge === "right" ? (variant === "space" ? "rotate-90" : "") : ""}`}
         fill="none"
         stroke="currentColor"
         strokeWidth="2.5"
@@ -503,7 +570,14 @@ function toRect(element: Element, win: Window, room?: number): Rect {
   };
 }
 
-function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, part: string | null): Box | null {
+function measure(
+  doc: Document,
+  id: string,
+  type: string,
+  sizeKind: SizeKind,
+  part: string | null,
+  hasText: boolean,
+): Box | null {
   const win = doc.defaultView;
   const wrapper = doc.querySelector(`[data-puck-component="${CSS.escape(id)}"]`);
   if (!win || !wrapper) return null;
@@ -541,9 +615,6 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     }
     const control = sizeElement?.querySelector("[data-part-control]");
     if (control) controlHeight = Math.round(control.getBoundingClientRect().height);
-  } else if (sizeKind === "text") {
-    sizeElement = content;
-    room = contentWidth(content?.parentElement ?? null) ?? anchor.width;
   } else if (sizeKind === "image" || sizeKind === "spacer" || sizeKind === "button") {
     sizeElement = content;
     room = contentWidth(content?.parentElement ?? null) ?? anchor.width;
@@ -554,12 +625,23 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     sizeElement = own(wrapper, "[data-box]") ?? anchorElement.firstElementChild;
     room = contentWidth(anchorElement) ?? anchor.width;
   }
-  // A text's own extent, not its (often full-width) element: the badge sits at its corner.
-  const size = sizeElement ? (sizeKind === "text" ? textRect(sizeElement, win, room) : toRect(sizeElement, win, room)) : anchor;
-  if (sizeKind === "text" && sizeElement) {
+  const size = sizeElement ? toRect(sizeElement, win, room) : anchor;
+
+  // The text the Textstorlek badge scales: the part, or the block's text
+  // (a Knapp's button). A text's own extent, not its (often full-width)
+  // element, so the badge sits at its corner; a button is all of it.
+  let text: Rect | null = null;
+  let textCentered = false;
+  const textElement = hasText ? (part ? own(wrapper, `[data-part="${CSS.escape(part)}"]`) : content) : null;
+  if (textElement) {
+    const button = sizeKind === "button";
+    text = button ? toRect(textElement, win) : textRect(textElement, win, 0);
     // Centered text grows on both sides.
-    const whole = toRect(sizeElement, win);
-    centered = size.width < whole.width - 2 && Math.abs(size.left * 2 + size.width - whole.left * 2 - whole.width) < 2;
+    const around = button ? textElement.parentElement : textElement;
+    if (around) {
+      const whole = toRect(around, win);
+      textCentered = text.width < whole.width - 2 && Math.abs(text.left * 2 + text.width - whole.left * 2 - whole.width) < 2;
+    }
   }
 
   // In a column of Kolumner (side by side): the element may grow past it.
@@ -593,6 +675,8 @@ function measure(doc: Document, id: string, type: string, sizeKind: SizeKind, pa
     centered,
     controlHeight,
     column,
+    text,
+    textCentered,
   };
 }
 
@@ -673,7 +757,9 @@ function sameBox(a: Box | null, b: Box | null) {
     a.heightProp?.prop === b.heightProp?.prop &&
     a.dividers.join() === b.dividers.join() &&
     a.centered === b.centered &&
-    a.controlHeight === b.controlHeight
+    a.controlHeight === b.controlHeight &&
+    (a.text && b.text ? sameRect(a.text, b.text) : a.text === b.text) &&
+    a.textCentered === b.textCentered
   );
 }
 
@@ -722,12 +808,13 @@ function dragResult(
     return { patch: { widths }, readout: widths.map((w) => `${Math.round(w)} %`).join(" / ") };
   }
 
+  const target = { sizeKind, part };
+  if (handle.kind === "text") return textScale(handle.prop, target, dx, dy, start, props);
+
   // The corner badge scales the whole element, keeping its shape: out
   // (right or up) for bigger, in for smaller, whichever way was dragged
   // more. Turned into the same width and height changes as dragging its
   // right and top edges by that much (see sizeAxes for what changes).
-  const target = { sizeKind, part };
-  if (sizeKind === "text") return textScale(target, dx, dy, start, props);
   const axes = sizeAxes(target);
   const factor = widthFactor(target, start, props);
   const width = Math.max(1, start.size.width);
@@ -766,28 +853,30 @@ function dragResult(
 }
 
 /**
- * The corner badge on a text: scales the text (its Textstil size), out
- * (right or up) for bigger, by how far that is compared to the text's
- * height. A width set on the part scales with it.
+ * The Textstorlek badge: scales the text (its Textstil size `prop`), out
+ * (right or down) for bigger, in for smaller, whichever way was dragged
+ * more. A width set on a text part scales with it.
  */
 function textScale(
+  prop: string,
   { part }: Target,
   dx: number,
   dy: number,
   start: Box,
   props: Record<string, unknown>,
 ): DragResult {
-  // The corner follows the pointer: right edge (both edges when centered) and top edge.
-  const factor = start.centered ? 2 : 1;
-  const scaleX = (start.size.width + factor * dx) / Math.max(1, start.size.width);
-  const scaleY = (start.size.height - dy) / Math.max(1, start.size.height);
+  const text = start.text ?? start.size;
+  // The corner follows the pointer: right edge (both edges when centered) and bottom edge.
+  const factor = start.textCentered ? 2 : 1;
+  const scaleX = (text.width + factor * dx) / Math.max(1, text.width);
+  const scaleY = (text.height + dy) / Math.max(1, text.height);
   const scale = Math.max(0.1, Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY);
-  const prop = part ? `${part.name}Typography` : "typography";
   const typography = withTypographyDefaults(props[prop] as Partial<Typography> | undefined);
   const { min, max } = TYPOGRAPHY_RANGES.size;
   const size = Math.round(clamp(typography.size * scale, min, max));
   const patch: Record<string, unknown> = { [prop]: { ...typography, size } };
-  const width = part ? props[`${part.name}Width`] : 0;
+  // A button's width stays: the button is sized by its own badge.
+  const width = part && !part.hasHeight ? props[`${part.name}Width`] : 0;
   if (part && typeof width === "number" && width > 0) {
     Object.assign(patch, part.patch(props, { width: Math.round(clamp(width * (size / typography.size), 40, start.size.room)) }));
   }
